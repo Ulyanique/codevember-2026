@@ -108,7 +108,9 @@ const WIRE_RADIUS = .004;
 // side by side would swing in step).
 export function createPendulum(anchor, settings, { azimuth = Math.PI / 2, clear = NAVE_CLEAR, delay = 0 } = {}, mirrored) {
   const group = new Group();
-  const ball = new Mesh(new SphereGeometry(1, 128, 96), createChrome(mirrored));
+  // Equal angular steps in latitude and longitude. At 800 pixels across
+  // the bob, each equatorial chord misses the circle by 0.21 px.
+  const ball = new Mesh(new SphereGeometry(1, 96, 48), createChrome(mirrored));
   ball.name = 'Pendulum ball';
   const steel = thinLine(createSteel(), { radius: WIRE_RADIUS, dull: .6 });
   const wire = new Mesh(new CylinderGeometry(WIRE_RADIUS, WIRE_RADIUS, 1, 8, 1, true), steel);

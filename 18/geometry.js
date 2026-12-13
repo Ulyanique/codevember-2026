@@ -1,12 +1,12 @@
-import { BufferGeometry, Float32BufferAttribute, Uint32BufferAttribute, ShapeUtils, Vector2 } from 'three/webgpu';
+import { BufferGeometry, Float32BufferAttribute, Uint16BufferAttribute, Uint32BufferAttribute, ShapeUtils, Vector2 } from 'three/webgpu';
 
 const SHARP = Math.cos(32 * Math.PI / 180);
 
 // 2D polyline → vertices with unit normals. The normal of a segment is its
 // right-hand side (dy, −dx): walking up the outside of a lathe profile, or
 // counter-clockwise round an outline, it points away from the solid. Corners
-// sharper than 32° are split so they keep a crease.
-export function profile(points, closed = false) {
+// sharper than 32° by default are split so they keep a crease.
+export function profile(points, closed = false, crease = SHARP) {
   const n = points.length, out = [];
   const segNormal = i => {
     const [x0, y0] = points[i], [x1, y1] = points[(i + 1) % n];
@@ -17,7 +17,7 @@ export function profile(points, closed = false) {
     const [x, y] = points[i];
     const hasPrev = closed || i > 0, hasNext = closed || i < n - 1;
     const a = hasPrev ? segNormal((i - 1 + n) % n) : null, b = hasNext ? segNormal(i) : null;
-    if (a && b && a[0] * b[0] + a[1] * b[1] < SHARP) {
+    if (a && b && a[0] * b[0] + a[1] * b[1] < crease) {
       out.push({ x, y, nx: a[0], ny: a[1], split: true }, { x, y, nx: b[0], ny: b[1] });
     } else {
       const m = a && b ? [a[0] + b[0], a[1] + b[1]] : (a || b), l = Math.hypot(m[0], m[1]) || 1;
@@ -107,8 +107,8 @@ export class MeshBuilder {
   // Lathe about a vertical axis at (cx, cz): profile points are [r, y],
   // listed bottom to top on the outside. A full turn repeats its first row
   // at 2π, the seam of its uv.
-  lathe(points, cx, cz, segments = 32, a0 = 0, a1 = Math.PI * 2) {
-    const prof = profile(points), rows = [];
+  lathe(points, cx, cz, segments = 32, a0 = 0, a1 = Math.PI * 2, crease = SHARP) {
+    const prof = profile(points, false, crease), rows = [];
     for (let k = 0; k <= segments; k++) {
       const t = a0 + (a1 - a0) * k / segments, c = Math.cos(t), sn = Math.sin(t);
       rows.push(prof.map(q => this.vertex(cx + c * q.x, q.y, cz + sn * q.x, c * q.nx, q.ny, sn * q.nx, k / segments, q.y)));
@@ -159,7 +159,7 @@ export class MeshBuilder {
   }
   // Axis-aligned box from min to max corners: the four faces along its
   // longest axis as one band, then the two end caps.
-  box(x0, y0, z0, x1, y1, z1) {
+  box(x0, y0, z0, x1, y1, z1, { startCap = true, endCap = true } = {}) {
     const lo = [x0, y0, z0], hi = [x1, y1, z1], size = [x1 - x0, y1 - y0, z1 - z0];
     const a = size.indexOf(Math.max(...size)), b = (a + 1) % 3, c = (a + 2) % 3;
     const at = (va, vb, vc) => { const p = []; p[a] = va; p[b] = vb; p[c] = vc; return p; };
@@ -173,6 +173,7 @@ export class MeshBuilder {
       this.quad(v[0], v[1], v[2], v[3]);
     }
     for (const [va, sign] of [[lo[a], -1], [hi[a], 1]]) {
+      if (sign < 0 ? !startCap : !endCap) continue;
       const v = corners.map(([vb, vc]) => this.vertex(...at(va, vb, vc), ...axis(a, sign)));
       this.quad(v[0], v[1], v[2], v[3]);
     }
@@ -188,14 +189,17 @@ export class MeshBuilder {
       for (const [a, b, c] of ShapeUtils.triangulateShape(pts.map(p => new Vector2(p[0], p[1])), [])) this.face(base + a, base + b, base + c);
     }
   }
-  geometry() {
+  geometry({ uv = true } = {}) {
     const g = new BufferGeometry();
     g.setAttribute('position', new Float32BufferAttribute(this.position, 3));
     g.setAttribute('normal', new Float32BufferAttribute(this.normal, 3));
-    g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
+    if (uv) g.setAttribute('uv', new Float32BufferAttribute(this.uv, 2));
     g.setAttribute('paint', new Float32BufferAttribute(this.paints, 1));
     g.setAttribute('tag', new Float32BufferAttribute(this.tags, 4));
-    g.setIndex(new Uint32BufferAttribute(this.index, 1));
+    // Local vertex indices in most stone chunks fit in sixteen bits.
+    // Keep 0xffff reserved and retain wide indices for the larger batches.
+    const Index = this.count <= 65535 ? Uint16BufferAttribute : Uint32BufferAttribute;
+    g.setIndex(new Index(this.index, 1));
     g.computeBoundingBox(); g.computeBoundingSphere();
     return g;
   }

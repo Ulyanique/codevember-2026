@@ -113,8 +113,19 @@ export async function startExperiment() {
   };
   let floor;
   const plainFloor = render => { const shown = floor.material; if (shown === materials.floor) floor.material = materials.plainFloor; render(); floor.material = shown; };
+  // A sphere around a 42 m high bay extends far behind the camera and
+  // across the aisles. Cull each fixed stone batch against its tighter
+  // box in each pass, including reflected views and the probe cameras.
+  const bounds = new Box3();
+  function inView(frustum) {
+    return frustum.intersectsBox(bounds.copy(this.geometry.boundingBox).applyMatrix4(this.matrixWorld));
+  }
   const baked = [
-    ...parts.stone.map((g, i) => add(g, materials.stone, `Stone ${i}`)),
+    ...parts.stone.map((g, i) => {
+      const mesh = add(g, materials.stone, `Stone ${i}`);
+      mesh.intersectsFrustum = inView;
+      return mesh;
+    }),
     floor = add(parts.floor, materials.floor, 'Floor'),
     add(parts.planks, materials.planks, 'Oak'), add(parts.panels, materials.panels, 'Oak panels')
   ];
@@ -156,7 +167,13 @@ export async function startExperiment() {
   const pendulums = [pendulum, crossing];
   const balls = pendulums.map(({ ball }) => ball.position);
   for (const { group } of pendulums) scene.add(group);
-  const triangles = scene.children.concat(furnishings.group.children).reduce((sum, o) => sum + (o.isMesh && !o.isInstancedMesh ? o.geometry.index.count / 3 : 0), 0);
+  let triangles = 0;
+  scene.traverse(object => {
+    if (!object.isMesh) return;
+    const { geometry } = object;
+    const vertices = geometry.index?.count ?? geometry.getAttribute('position').count;
+    triangles += vertices / 3 * (object.isInstancedMesh ? object.count : 1);
+  });
 
   // The reflection probes: cube maps of the baked building, prefiltered by
   // roughness, box-projected onto its inside (materials.js). Taken again
