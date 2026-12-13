@@ -25,6 +25,7 @@ export class FallingSheet {
     uv.set(this.surface.attributes.uv.array, count * 2);
     this.geometry = new THREE.BufferGeometry();
     this.geometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
+    this.geometry.setAttribute('previousPosition', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
     this.geometry.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(vertexCount * 3), 3));
     this.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     this.geometry.setAttribute('emissionTime', new THREE.BufferAttribute(new Float32Array(vertexCount), 1));
@@ -52,6 +53,7 @@ export class FallingSheet {
     }
     this.geometry.setIndex(indices);
     this.geometry.attributes.position.setUsage(THREE.DynamicDrawUsage);
+    this.geometry.attributes.previousPosition.setUsage(THREE.DynamicDrawUsage);
     this.geometry.attributes.normal.setUsage(THREE.DynamicDrawUsage);
     this.edgeTangent = new THREE.Vector3();
     this.edgeNormal = new THREE.Vector3();
@@ -69,10 +71,48 @@ export class FallingSheet {
     return mesh;
   }
 
+  savePreviousPositions(oldRows = this.simulation.activeRows, addedRows = 0) {
+    const { position, previousPosition } = this.geometry.attributes;
+    const from = position.array, to = previousPosition.array;
+    to.set(from);
+    previousPosition.needsUpdate = true;
+
+    // Feeding shifts the solver's row indices. Follow the same strip of plastic
+    // on both faces and the two long rims, even as the visible length changes.
+    const newRows = this.simulation.activeRows;
+    if (oldRows < 2 || (addedRows === 0 && oldRows === newRows)) return;
+    const stride = this.columns + 1;
+    const faceSize = this.surface.attributes.position.count;
+    const perimeter = this.perimeter.length;
+    const leftEdge = row => (perimeter - row) % perimeter;
+    const interpolate = (dst, a, b, t, count = 1) => {
+      for (let i = 0; i < count * 3; i++) {
+        to[dst * 3 + i] = from[a * 3 + i] * (1 - t) + from[b * 3 + i] * t;
+      }
+    };
+    for (let row = 0; row <= this.rows; row++) {
+      const sourceRow = row / this.rows * (newRows - 1) - addedRows;
+      const oldRow = THREE.MathUtils.clamp(sourceRow / (oldRows - 1), 0, 1) * this.rows;
+      const lo = Math.floor(oldRow), hi = Math.ceil(oldRow), t = oldRow - lo;
+      for (let face = 0; face < 2; face++) {
+        const base = face * faceSize;
+        interpolate(base + row * stride, base + lo * stride, base + hi * stride, t, stride);
+      }
+      for (let ring = 0; ring < this.edgeSegments - 1; ring++) {
+        const base = 2 * faceSize + ring * perimeter;
+        const right = base + this.columns;
+        interpolate(right + row, right + lo, right + hi, t);
+        interpolate(base + leftEdge(row), base + leftEdge(lo), base + leftEdge(hi), t);
+      }
+    }
+  }
+
   update(delta, settings = {}) {
     const thickness = settings.thickness ?? 0.2;
     const sim = this.simulation;
+    const oldRows = sim.activeRows, emitted = sim.emittedRows;
     sim.advance(delta, settings);
+    if (delta > 0) this.savePreviousPositions(oldRows, sim.emittedRows - emitted);
     for (const mesh of this.meshes) mesh.visible = sim.activeRows >= 2;
     // All render passes share this geometry, so an empty simulation must draw
     // nothing in the beauty, depth/normal, and refraction passes alike.
@@ -145,6 +185,7 @@ export class FallingSheet {
       }
     }
     shellPositions.needsUpdate = true;
+    if (delta === 0) this.savePreviousPositions();
     shellNormals.needsUpdate = true;
     emission.needsUpdate = true;
     visibility.needsUpdate = true;

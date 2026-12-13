@@ -1,8 +1,13 @@
 import * as THREE from 'three/webgpu';
-import { mrt, output, normalView, positionView, smoothstep, vec4, float, uniform, sample, packNormalToRGB, unpackRGBToNormal, depth, screenUV, renderOutput, mix, pass } from 'three/tsl';
+import {
+  Fn, attribute, positionLocal, positionPrevious, positionView, normalView, velocity, velocityViewZ,
+  mrt, output, smoothstep, float, vec3, vec4, uniform, sample, packNormalToOctahedral, unpackOctahedralToNormal,
+  depth, screenUV, renderOutput, mix, pass, roughness, builtinAOContext, builtinIndirectSpecularContext
+} from 'three/tsl';
 import { ao } from 'three/addons/tsl/display/GTAONode.js';
-import { denoise } from 'three/addons/tsl/display/DenoiseNode.js';
-import { fxaa } from 'three/addons/tsl/display/FXAANode.js';
+import { ssr } from 'three/addons/tsl/display/SSRNode.js';
+import { reprojectedBeauty } from 'three/addons/tsl/display/ReprojectedBeautyNode.js';
+import { traa } from 'three/addons/tsl/display/TRAANode.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import { GUI } from 'three/addons/libs/lil-gui.module.min.js';
 import { FallingSheet } from './sheet.js';
@@ -23,7 +28,7 @@ try {
     speed: 2, stiffness: 0.5, thickness: 0.35,
     transmission: 1, ior: 1.46, tint: 0.95, roughness: 0,
     exposure: 0, contrast: 1.2, saturation: 2, temperature: 0,
-    occlusion: true, aoResolution: 1, quality: 1, pause: false
+    reflections: true, occlusion: true, aoResolution: 0.5, quality: 1, pause: false
   };
   const uniforms = {
     refraction: uniform(settings.transmission),
@@ -101,20 +106,31 @@ try {
   }
   scene.add(sheet.mesh);
   const geometryPlastic = createPlastic(uniforms);
+  // The sheet deforms on the CPU, so its model matrix alone gives zero velocity.
+  geometryPlastic.material.positionNode = Fn(() => {
+    positionPrevious.assign(attribute('previousPosition', 'vec3'));
+    return positionLocal;
+  })();
   const geometryMesh = sheet.createMesh(geometryPlastic.material);
   geometryScene.add(geometryMesh);
   const peelPlastic = createPlastic(uniforms);
   const peelMesh = sheet.createMesh(peelPlastic.material);
   peelScene.add(peelMesh);
 
-  // Independent depth/normal buffers let refraction sample the nearest shell
-  // without creating a dependency on its own beauty pass.
+  // Share the front layer across refraction, SSR, GTAO and temporal AA.
   const geometryPass = pass(geometryScene, camera);
-  geometryPass.setMRT(mrt({ output, normal: packNormalToRGB(normalView) }));
+  geometryPass.transparent = false;
+  geometryPass.setMRT(mrt({
+    output: packNormalToOctahedral(normalView),
+    velocity: vec3(velocity, velocityViewZ)
+  }));
   const frontDepth = geometryPass.getTextureNode('depth');
-  const packedNormal = geometryPass.getTextureNode('normal');
-  const normals = sample(coord => unpackRGBToNormal(packedNormal.sample(coord)));
-  geometryPass.getTexture('normal').type = THREE.UnsignedByteType;
+  const motion = geometryPass.getTextureNode('velocity');
+  const packedNormal = geometryPass.getTextureNode('output');
+  const normalTexture = geometryPass.getTexture('output');
+  normalTexture.format = THREE.RGFormat;
+  normalTexture.minFilter = normalTexture.magFilter = THREE.NearestFilter;
+  const normals = sample(uv => unpackOctahedralToNormal(packedNormal.sample(uv).rg));
 
   // A second visible depth layer supplies refracted colors from other folds.
   peelPlastic.material.maskNode = peelPlastic.material.maskNode.and(depth.greaterThan(frontDepth.sample(screenUV).r.add(0.000003)));
@@ -125,18 +141,33 @@ try {
   addRefraction(plastic.material, plastic.pigment, uniforms, frontDepth, peelPass.getTextureNode('output'), peelPass.getTextureNode('depth'));
 
   const scenePass = pass(scene, camera);
+  // Both the floor and the sheet are dielectrics. Let each material filter
+  // the reflected radiance by its own roughness and shade it with its BRDF.
+  const reflection = ssr(reprojectedBeauty(scenePass, geometryPass), frontDepth, normals, {
+    camera, metalnessNode: float(0), reflectNonMetals: true, radiance: true
+  });
+  reflection.thickness.value = 0.03;
+  reflection.blurQuality = 1;
+  const radiance = reflection.getBlurredTextureNode(roughness).sample(screenUV);
+
   const gtao = ao(frontDepth, normals, camera);
-  gtao.radius.value = 0.55;
-  gtao.thickness.value = 0.6;
+  gtao.radius.value = 0.4;
+  gtao.thickness.value = 1;
+  gtao.scale.value = 1.5;
   gtao.samples.value = 16;
-  gtao.resolutionScale = 1;
-  const smoothAO = denoise(gtao.getTextureNode(), frontDepth, normals, camera);
+  gtao.resolutionScale = settings.aoResolution;
+  gtao.useTemporalFiltering = true;
+  const occlusion = gtao.getTextureNode().sample(screenUV).r;
+
+  const temporalAA = traa(scenePass, frontDepth, motion, camera);
+  temporalAA.useSubpixelCorrection = false;
   const pipeline = new THREE.RenderPipeline(renderer);
   pipeline.outputColorTransform = false;
+  pipeline.outputNode = colorGrade(renderOutput(temporalAA), uniforms);
   function rebuildPipeline() {
-    let combined = scenePass.getTextureNode('output').rgb;
-    if (settings.occlusion) combined = combined.mul(mix(float(1), smoothAO.r, 0.85));
-    pipeline.outputNode = fxaa(colorGrade(renderOutput(vec4(combined, 1)), uniforms));
+    const ambient = settings.occlusion ? builtinAOContext(occlusion) : null;
+    scenePass.contextNode = settings.reflections ? builtinIndirectSpecularContext(radiance, ambient) : ambient;
+    scenePass.needsUpdate = true;
     pipeline.needsUpdate = true;
   }
   rebuildPipeline();
@@ -155,6 +186,8 @@ try {
       speed: settings.speed
     });
     updateSheet();
+    // Invalidate the previous frame so TRAA starts from the straight sheet.
+    temporalAA.setSize(1, 1);
   }
   const gui = new GUI({ title: 'Settings', width: 240 });
   gui.close();
@@ -174,6 +207,7 @@ try {
   }
   color.add({ reset() { for (const controller of color.controllers) if (controller.property !== 'reset') controller.reset(); } }, 'reset').name('Reset grading');
   const effects = gui.addFolder('Rendering');
+  effects.add(settings, 'reflections').name('SSR').onChange(rebuildPipeline);
   effects.add(settings, 'occlusion').name('GTAO').onChange(rebuildPipeline);
   effects.add(settings, 'aoResolution', 0.5, 1, 0.05).name('GTAO resolution').onChange(v => gtao.resolutionScale = v);
   effects.add(settings, 'quality', { Low: 0.65, Medium: 1, High: 1.5 }).name('Resolution').onChange(resize);
@@ -207,6 +241,7 @@ try {
   reset();
   function togglePause() {
     settings.pause = !settings.pause;
+    if (settings.pause) sheet.savePreviousPositions();
   }
   addEventListener('keydown', event => {
     if (event.code === 'Space' && !event.repeat && !event.target.isContentEditable && !/INPUT|BUTTON|SELECT|TEXTAREA/.test(event.target.tagName)) {
@@ -244,7 +279,7 @@ try {
   // render loop, then return control to the interactive experiment.
   window.fold = {
     renderer, scene, camera, drag, settings, sheet, pipeline,
-    scenePass, geometryPass, peelPass, gtao, uniforms,
+    scenePass, geometryPass, peelPass, reflection, gtao, temporalAA, uniforms,
     start, stop, reset, resize, updateViewportWalls,
     get time() { return sheet.simulation.time; }
   };

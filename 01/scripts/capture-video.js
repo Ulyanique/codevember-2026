@@ -35,7 +35,7 @@ export async function captureVideo({ duration = 60, receiver = 'http://localhost
   const header = document.querySelector('header');
   const panel = document.querySelector('.lil-gui.root');
   const previous = {
-    pause: f.settings.pause, headerStyle: header.style.cssText,
+    pause: f.settings.pause, frameAutoUpdate: f.renderer.frameAutoUpdate, headerStyle: header.style.cssText,
     panelStyle: panel.style.cssText, panelInert: panel.inert, pointerEvents: source.style.pointerEvents
   };
   let receiverStarted = false;
@@ -48,6 +48,7 @@ export async function captureVideo({ duration = 60, receiver = 'http://localhost
 
   try {
     f.stop();
+    f.renderer.frameAutoUpdate = false;
     f.settings.pause = true;
     // Scale only the recording page's UI; keep the live experiment unchanged.
     panel.inert = true;
@@ -172,6 +173,8 @@ export async function captureVideo({ duration = 60, receiver = 'http://localhost
       }
       // Capture the initial state at t=0, then advance exactly 1/30 s per frame.
       if (frame > 0) f.sheet.update(1 / fps, f.settings);
+      // Advance temporal effects once per captured frame, regardless of encoder speed.
+      f.renderer.updateFrame(frame === 0 ? 0 : 1 / fps);
       f.pipeline.render();
       // Snapshot the GPU canvas in the same task, before presentation clears it.
       ctx.drawImage(source, 0, 0);
@@ -204,6 +207,8 @@ export async function captureVideo({ duration = 60, receiver = 'http://localhost
     }
     f.drag.cancel();
     f.settings.pause = previous.pause;
+    if (previous.pause) f.sheet.savePreviousPositions();
+    f.renderer.frameAutoUpdate = previous.frameAutoUpdate;
     header.style.cssText = previous.headerStyle;
     panel.style.cssText = previous.panelStyle;
     panel.inert = previous.panelInert;
