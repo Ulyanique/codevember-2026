@@ -134,7 +134,8 @@ const rollProfile = y => {
 const hoodProfile = profile([[.12, -.05], [.12, .03], [.09, .08], [.03, .1], [-.04, .1], [-.04, -.05]]);
 // The second order deep in the arcade is visible from the opposite aisle.
 // A round roll stands proud of a hollow between two narrow fillets.
-const innerOrder = profile([[.17, -.02], [.14, .075], [.10, .086], [.065, .032], [.035, .04], [0, .128], [-.07, .15], [-.12, .09], [-.12, -.03]]);
+// Its last bevel returns into the soffit, closing the back of the roll.
+const innerOrder = profile([[.17, -.02], [.14, .075], [.10, .086], [.065, .032], [.035, .04], [0, .128], [-.07, .15], [-.12, .09], [.05, -.16]]);
 const stringCourse = profile([[-.05, -.16], [.07, -.16], [.16, -.1], [.18, -.04], [.12, .02], [.12, .07], [.04, .14], [-.05, .14]]);
 // The foliage frieze: a deep band, carved (the stone material reads paint 3
 // as leaves), between a roll below and a cornice above.
@@ -208,11 +209,11 @@ function crossingCapital(b, cx, cz, r, top, facing) {
 // The main bells have a shallow spread so that the smaller capitals
 // around them keep their own silhouettes. Directly above the necking,
 // the large crockets roll out beyond the smaller carved sprays.
-function drumCapital(b, cx, cz, r, top, n, emit) {
+function drumCapital(b, cx, cz, r, top, n, emit, sharedAbacus) {
   const y = top - .55, rim = r + .145;
   b.painted(4, () => emit([[r, y], [r + .043, y + .023], [r + .04, y + .05], [r, y + .07]], cx, cz, n));
   b.painted(3, () => emit([[r, y + .07], [r + .024, y + .24], [rim, y + .414]], cx, cz, n));
-  b.painted(4, () => emit([[rim, y + .414], [rim + .064, y + .43], [rim + .03, y + .47],
+  if (!sharedAbacus) b.painted(4, () => emit([[rim, y + .414], [rim + .064, y + .43], [rim + .03, y + .47],
     [rim + .093, y + .51], [rim + .093, top], [0, top]], cx, cz, n));
   const leaves = r > .6 ? 16 : 12;
   const previous = b.tag;
@@ -237,7 +238,7 @@ function drumCapital(b, cx, cz, r, top, n, emit) {
 // `seg` is the count up close; the base, shaft and capital each take what
 // their height needs (a capital 30 m up a third of it). A shaft against a
 // wall turns only through the angles a0 to a1 that stand clear of it.
-function shaft(b, cx, cz, r, y0, y1, { base = true, capital = true, crossingFace = null, seg = 20, a0 = 0, a1 = Math.PI * 2, envelope = null } = {}) {
+function shaft(b, cx, cz, r, y0, y1, { base = true, capital = true, sharedAbacus = false, crossingFace = null, seg = 20, a0 = 0, a1 = Math.PI * 2, envelope = null } = {}) {
   const emit = (points, x, z, segments, ...rest) => {
     if (envelope) envelope.push({ points, inscribed: Math.cos((a1 - a0) / (2 * segments)) });
     b.lathe(points, x, z, segments, ...rest);
@@ -260,14 +261,14 @@ function shaft(b, cx, cz, r, y0, y1, { base = true, capital = true, crossingFace
   if (capital && crossingFace !== null) {
     crossingCapital(b, cx, cz, r, y1, crossingFace);
   } else if (capital && r >= .55 && part === 1) {
-    drumCapital(b, cx, cz, r, y1, round(r + .24, y1 - .55), emit);
+    drumCapital(b, cx, cz, r, y1, round(r + .24, y1 - .55), emit, sharedAbacus);
   } else if (capital) {
     const y = y1 - .55, n = round(r * 1.62, y);
     const bell = [[r, y], [r * 1.08, y + .04], [r, y + .07], [r * 1.05, y + .2], [r * 1.25, y + .36], [r * 1.5, y + .44]];
     // Tiny engaged shafts retain the bell silhouette to six millimetres;
     // sub-centimetre neck rings need not repeat around every dado capital.
     b.painted(3, () => emit(r < .1 ? simplifyProfile(bell, .006) : bell, cx, cz, n, a0, a1));
-    b.painted(4, () => emit([[r * 1.5, y + .44], [r * 1.62, y + .47], [r * 1.62, y + .55], [0, y + .55]], cx, cz, n, a0, a1));
+    if (!sharedAbacus) b.painted(4, () => emit([[r * 1.5, y + .44], [r * 1.62, y + .47], [r * 1.62, y + .55], [0, y + .55]], cx, cz, n, a0, a1));
   }
   b.tag = previousTag;
 }
@@ -390,18 +391,68 @@ function omitEnclosedFaces(b, first, solids) {
   indices.length = out;
 }
 
-// A pilier cantonné: the drum and four colonnettes, `towards` pointing into
-// the main vessel (null for an aisle pier), `along` the arcade. The
-// colonnette towards the vessel rises to the vault, with a shaft either side
-// from the arcade capitals for the diagonal ribs.
-function pierCantonne(b, x, z, towards, along, { core = NAVE.pier, small = NAVE.colonnette, top = NAVE.arcadeSpring, vault = NAVE.vaultSpring } = {}) {
-  const d = core + small * .35, dirs = [along, [-along[0], -along[1]]];
-  if (towards) dirs.push(towards, [-towards[0], -towards[1]]);
+// A shared, stepped abacus over the four bells. In plan u points out to
+// the aisle and v along the arcade. The two returns are independent at
+// the choir chord, where a straight bay meets a narrower, angled one.
+function arcadeAbacus(b, x, z, towards, top, leftTurn, rightTurn) {
+  const chord = leftTurn !== rightTurn;
+  // The transverse arch in the ambulatory reaches .54 m beyond the
+  // wall face. Leave 5 cm past its nose and the edges of the arch orders.
+  const nose = leftTurn || rightTurn ? NAVE.wall / 2 + .54 + .05 : 1.19;
+  const half = (sign, turned) => {
+    const wing = turned
+      ? [[.85, .51], [.75, .51], [.68, .9], [.36, .97],
+        ...(chord ? [[.29, 1.19], [-.29, 1.19]] : []), [-.37, .97], [-.98, .59]]
+      : [[.85, .94], [.78, 1.01], [.38, 1.01], [.30, 1.19],
+        [-.30, 1.19], [-.38, 1.01], [-.78, 1.01], [-.85, .94], [-.85, .61]];
+    return [[nose, .24], [nose - .13, .38], [.85, .38], ...wing, [turned ? -.98 : -.89, .24], [-.8, .16]]
+      .map(([u, v]) => [x - u * towards[0] + sign * v * towards[1], z - u * towards[1] - sign * v * towards[0]]);
+  };
+  const plan = [...half(1, leftTurn), ...half(-1, rightTurn).reverse()];
+  // The carved splay starts inside the drum and fills the hollows between
+  // its bells. Above it are a bead, a recessed fillet and an upper lip
+  // carried 1 cm into the springers to bury the open ends of the sweeps.
+  const courses = [[.41, -.415], [.86, -.166], [.96, -.135], [.97, -.108], [.93, -.086], [.93, -.068], [1, -.035], [1, .01]];
+  const previous = b.tag;
+  const bed = [1, 1 / .31, top + courses[0][1], 1 / (courses[1][1] - courses[0][1])];
+  const lip = [1, 0, 0, 0];
+  let along = 0;
+  for (let i = 0; i < plan.length; i++) {
+    const a = plan[i], c = plan[(i + 1) % plan.length];
+    const n = unit([c[1] - a[1], 0, a[0] - c[0]]);
+    const distance = (a[0] - x) * n[0] + (a[1] - z) * n[2];
+    const next = along + Math.hypot(c[0] - a[0], c[1] - a[1]);
+    for (let j = 1; j < courses.length; j++) {
+      const [lo, y0] = courses[j - 1], [hi, y1] = courses[j];
+      const normal = unit([n[0], distance * (lo - hi) / (y1 - y0), n[2]]);
+      const point = (p, r, y, u) => b.vertex(x + (p[0] - x) * r, top + y, z + (p[1] - z) * r, ...normal, u);
+      b.tag = j === 1 ? bed : lip;
+      b.painted(j === 1 ? 3 : 4, () => b.quad(point(a, lo, y0, along), point(c, lo, y0, next),
+        point(c, hi, y1, next), point(a, hi, y1, along)));
+    }
+    along = next;
+  }
+  b.painted(4, () => b.polygon(plan, [], [0, top + courses.at(-1)[1], 0], [1, 0, 0], [0, 0, 1], [0, 1, 0]));
+  b.tag = previous;
+}
+
+// In a pilier cantonné the shaft towards the main vessel runs up to
+// the high vault. The other three and the drum share the arcade abacus.
+// Only piers between two short apse bays use the smaller drum. At each
+// end of the chord the full choir pier also carries a straight bay.
+function pierCantonne(b, x, z, towards, apseIndex = null) {
+  const leftTurn = apseIndex !== null && apseIndex < NAVE.apseSides;
+  const rightTurn = apseIndex !== null && apseIndex > 0;
+  const narrow = leftTurn && rightTurn;
+  const core = narrow ? .55 : NAVE.pier, small = narrow ? .2 : NAVE.colonnette;
+  const d = core + small * .35, top = NAVE.arcadeSpring, vault = NAVE.vaultSpring;
+  const along = [-towards[1], towards[0]];
+  const dirs = [along, [-along[0], -along[1]], towards, [-towards[0], -towards[1]]];
   const footprint = clearance => pierFootprint(x, z, core, small, d, along, clearance);
   plinth(b, footprint(.12), footprint(.02), .45, .6);
   const coreStart = b.index.length, attached = [];
   const enclosure = [];
-  shaft(b, x, z, core, .6, top, { seg: 28, envelope: enclosure });
+  shaft(b, x, z, core, .6, top, { seg: 28, sharedAbacus: true, envelope: enclosure });
   for (const dir of dirs) {
     const cx = x + dir[0] * d, cz = z + dir[1] * d, rises = dir === towards;
     // The back third lies inside the drum (or the upper arcade wall).
@@ -409,7 +460,7 @@ function pierCantonne(b, x, z, towards, along, { core = NAVE.pier, small = NAVE.
     const t = Math.atan2(dir[1], dir[0]);
     const first = b.index.length, attachment = [];
     attached.push({ x: cx, z: cz, profiles: attachment, bottom: .6, top: rises ? vault : top });
-    shaft(b, cx, cz, small, .6, rises ? vault : top, { seg: 12, a0: t - 2.2, a1: t + 2.2, envelope: attachment });
+    shaft(b, cx, cz, small, .6, rises ? vault : top, { seg: 12, a0: t - 2.2, a1: t + 2.2, sharedAbacus: !rises, envelope: attachment });
     omitEnclosedFaces(b, first, [{ x, z, profiles: enclosure, bottom: .6, top }]);
     if (!rises) continue;
     for (const y of [NAVE.frieze - .45, NAVE.clerestorySill - .25]) b.lathe([[small, y], [small + .06, y + .03], [small + .06, y + .14], [small, y + .17]], cx, cz, arcSegments(small + .06, Math.PI * 2, y, 12, 6));
@@ -418,6 +469,7 @@ function pierCantonne(b, x, z, towards, along, { core = NAVE.pier, small = NAVE.
   // The attached shafts' omitted rear sectors are already inside the drum.
   // Their remaining surfaces close the exterior of this compound solid.
   omitEnclosedFaces(b, coreStart, attached);
+  arcadeAbacus(b, x, z, towards, top, leftTurn, rightTurn);
 }
 
 // The intermediate piers of the double choir aisles carry four transverse
@@ -1379,7 +1431,7 @@ export function buildCathedral({ Builder = MeshBuilder } = {}) {
     if (H.length === 3) { crossingPier(b, x, z); piers.push([x, z, 1.7]); }
     else if (H.length === 2 && L.length === 2) {
       const v = unit([H[0].x + H[1].x, H[0].z + H[1].z]);
-      pierCantonne(b, x, z, v, [-v[1], v[0]]);
+      pierCantonne(b, x, z, v);
       piers.push([x, z, 1.3]);
     } else if (L.length === 4) {
       aislePier(b, x, z);
@@ -1548,8 +1600,9 @@ export function buildCathedral({ Builder = MeshBuilder } = {}) {
   const ring = (r, k) => { const t = Math.PI * k / sides; return [ax + Math.cos(t) * r, az + Math.sin(t) * r]; };
   for (let k = 0; k <= sides; k++) {
     const [x, z] = ring(M, k), v = unit([ax - x, az - z]);
-    pierCantonne(at(x, z), x, z, v, [-v[1], v[0]], { core: .55, small: .2 });
-    piers.push([x, z, 1.1]);
+    const chord = k === 0 || k === sides;
+    pierCantonne(at(x, z), x, z, v, k);
+    piers.push([x, z, chord ? 1.3 : 1.1]);
   }
   for (let k = 0; k < sides; k++) {
     const P = ring(M, k), Q = ring(M, k + 1), mid = lerp2(P, Q, .5), L = Math.hypot(Q[0] - P[0], Q[1] - P[1]);

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BufferGeometry, Float32BufferAttribute, FrontSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three/webgpu';
-import { buildCathedral, M, NAVE, NAVE_CHAPELS } from '../cathedral.js';
+import { buildCathedral, derived, M, NAVE, NAVE_CHAPELS } from '../cathedral.js';
 import { MeshBuilder } from '../geometry.js';
 
 const shafts = [];
@@ -123,6 +123,63 @@ test('each crossing pier has sixteen visible shafts with correctly seated high a
       assert.ok(near(s.top, (high ? NAVE.vaultSpring : NAVE.arcadeSpring) - .55));
       if (high) visibleShaft(s, dir, 24);
     }
+  }
+});
+
+test('the arcade walls and complete rib feet sit on their abaci, including all eight apse piers', () => {
+  const spring = NAVE.arcadeSpring, seats = [];
+  const piers = cathedral.piers.filter(([x, z]) => lowShafts(x, z).length === 4)
+    .map(([x, z]) => ({ x, z, points: new Map() }));
+  assert.equal(piers.length, 34);
+  assert.equal(piers.filter(p => p.z >= derived.choirEnd - 1e-5).length, NAVE.apseSides + 1);
+
+  // Collect the actual arch profiles and wall corners at the springing.
+  // A check at the sweep centre alone misses a projecting nose or roll.
+  // Only the flat stone bearing surfaces can support these points.
+  for (const g of cathedral.stone) {
+    const { position, tag, paint } = g.attributes, index = g.index.array;
+    for (let i = 0; i < index.length; i += 3) {
+      const a = index[i];
+      if (tag.getX(a) === 0) {
+        for (let j = i; j < i + 3; j++) {
+          const v = index[j];
+          if (!near(position.getY(v), spring)) continue;
+          const x = position.getX(v), z = position.getZ(v);
+          const pier = piers.find(p => Math.hypot(x - p.x, z - p.z) < 1.45);
+          if (pier) pier.points.set([x, z].join(','), [x, z]);
+        }
+      } else if (tag.getX(a) === 1 && paint.getX(a) === 4 && Math.abs(position.getY(a) - spring) < .02) {
+        const face = [a, index[i + 1], index[i + 2]];
+        if (face.every(v => near(position.getY(v), position.getY(a)))) {
+          for (const v of face) seats.push(position.getX(v), position.getY(v), position.getZ(v));
+        }
+      }
+    }
+  }
+  const geometry = new BufferGeometry();
+  geometry.setAttribute('position', new Float32BufferAttribute(seats, 3));
+  const bearings = new Mesh(geometry, material);
+  for (const pier of piers) {
+    assert.ok(pier.points.size > 50, `Missing arch profiles at ${pier.x},${pier.z}`);
+    for (const [x, z] of pier.points.values()) {
+      ray.set(new Vector3(x, spring + .04, z), new Vector3(0, -1, 0));
+      ray.far = .04 + 1e-5;
+      assert.ok(ray.intersectObject(bearings, false).length, `Unsupported springer at ${x},${z}`);
+    }
+  }
+  geometry.dispose();
+});
+
+test('the rolls on both faces of the choir arch return into the soffit', () => {
+  // Look outwards from inside the opening, 5 cm clear of the jamb.
+  // The back of the roll must be solid before the wall face is reached.
+  for (const side of [-1, 1]) for (const dir of [-1, 1]) {
+    ray.set(new Vector3(side * M, NAVE.arcadeSpring + .2, derived.choirEnd - NAVE.pier - .17 - .05),
+      new Vector3(dir, 0, 0));
+    ray.far = NAVE.wall / 2;
+    const hit = ray.intersectObjects(meshes, false)[0];
+    assert.ok(hit && hit.distance > ray.far - .17, `Open moulding at choir pier on side ${side}, face ${dir}`);
+    assert.equal(hit.object.geometry.attributes.tag.getY(hit.face.a), -1);
   }
 });
 
