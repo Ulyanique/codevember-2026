@@ -1,0 +1,356 @@
+{
+  "baselineCommit": "af019b945cd6194a49ca3eb4cd86b46183aa4549",
+  "date": "2026-12-12",
+  "referenceIndex": "reference-study.json",
+  "referenceCount": 32,
+  "geometry": {
+    "before": {
+      "building": 844046,
+      "furnishings": 336264,
+      "total": 1180310,
+      "stoneChunks": 45
+    },
+    "after": {
+      "building": 1000282,
+      "furnishings": 146218,
+      "total": 1146500,
+      "stoneChunks": 45
+    }
+  },
+  "validation": {
+    "nodeTests": 32,
+    "webgpuErrors": [
+      {
+        "name": "before",
+        "error": null,
+        "errors": []
+      },
+      {
+        "name": "after",
+        "error": null,
+        "errors": []
+      }
+    ],
+    "viewsInspected": [
+      "nave",
+      "choir",
+      "choir-aisle",
+      "north-rose",
+      "south-rose",
+      "west-rose",
+      "apse",
+      "capital",
+      "choir-window",
+      "north-door",
+      "south-door",
+      "west-door",
+      "stalls",
+      "nave-chapel"
+    ]
+  },
+  "performance": {
+    "browser": "Chrome/158.0.8127.109",
+    "method": "Two warmed manual renderers, 1280 x 800 at pixel ratio 1, AO and full-resolution floor reflections enabled. Forty paired GPU timestamp samples per view, alternating which version renders first. Static camera and pendulums. Both versions resident during the measurement.",
+    "settings": [
+      {
+        "name": "before",
+        "triangles": 1180310,
+        "viewport": [
+          1280,
+          800
+        ],
+        "ev100": 9.5,
+        "ao": true,
+        "reflectionScale": 1,
+        "albedo": [
+          0.44,
+          0.42,
+          0.39
+        ],
+        "atlas": null,
+        "calibration": null
+      },
+      {
+        "name": "after",
+        "triangles": 1146500,
+        "viewport": [
+          1280,
+          800
+        ],
+        "ev100": 9.5,
+        "ao": true,
+        "reflectionScale": 1,
+        "albedo": [
+          0.44,
+          0.42,
+          0.39
+        ],
+        "atlas": {
+          "width": 3079,
+          "height": 3883,
+          "shapes": 19,
+          "bytes": 63764038
+        },
+        "calibration": {
+          "gain": 0.8131162226200104,
+          "baseline": 0.19091882481074357,
+          "raw": 0.23479893968107754,
+          "current": 0.19091882690866901
+        }
+      }
+    ],
+    "summary": [
+      {
+        "pose": "nave",
+        "before": {
+          "count": 40,
+          "median": 35.444876,
+          "p25": 29.974625,
+          "p75": 38.799116,
+          "p95": 42.477811
+        },
+        "after": {
+          "count": 40,
+          "median": 34.041064,
+          "p25": 29.932709,
+          "p75": 37.94713,
+          "p95": 45.210143
+        },
+        "pairedRatio": {
+          "count": 40,
+          "median": 0.9801029367425309,
+          "p25": 0.8234888135080192,
+          "p75": 1.1358837690334198,
+          "p95": 2.086974721035725
+        }
+      },
+      {
+        "pose": "choir-aisle",
+        "before": {
+          "count": 40,
+          "median": 31.314731,
+          "p25": 24.061924,
+          "p75": 38.255875,
+          "p95": 46.50379
+        },
+        "after": {
+          "count": 40,
+          "median": 34.864134,
+          "p25": 27.04942,
+          "p75": 38.79974,
+          "p95": 42.551142
+        },
+        "pairedRatio": {
+          "count": 40,
+          "median": 1.033540981591649,
+          "p25": 0.949923668040045,
+          "p75": 1.3489137156956241,
+          "p95": 1.907240710869833
+        }
+      },
+      {
+        "pose": "apse",
+        "before": {
+          "count": 40,
+          "median": 31.898221,
+          "p25": 28.769645,
+          "p75": 36.117824,
+          "p95": 41.434284
+        },
+        "after": {
+          "count": 40,
+          "median": 31.626935,
+          "p25": 26.286099,
+          "p75": 36.094407,
+          "p95": 40.624213
+        },
+        "pairedRatio": {
+          "count": 40,
+          "median": 1.0093832579442674,
+          "p25": 0.7721498342171242,
+          "p75": 1.1045742825489961,
+          "p95": 1.6500148737780422
+        }
+      },
+      {
+        "pose": "nave-chapel",
+        "before": {
+          "count": 40,
+          "median": 25.974854,
+          "p25": 21.568462,
+          "p75": 33.8224,
+          "p95": 41.060165
+        },
+        "after": {
+          "count": 40,
+          "median": 29.609381,
+          "p25": 26.370557,
+          "p75": 36.684941,
+          "p95": 39.410774
+        },
+        "pairedRatio": {
+          "count": 40,
+          "median": 1.0201490728038223,
+          "p25": 0.9209253352604495,
+          "p75": 1.4484146144842664,
+          "p95": 1.954984652359855
+        }
+      }
+    ],
+    "limitations": [
+      "Local measurement on one device; not a cross-device guarantee.",
+      "Shared GPU contention strongly affected absolute times even within alternating pairs. Final median paired after/before ratios ranged0.98\u20131.03, with wide distributions; no speedup is claimed.",
+      "An earlier quieter run before the final canopy correction showed about0.5ms extra in the choir-aisle view, with nave and apse effectively unchanged.",
+      "The shared visible-glass/sunlight atlas uses about60.8MiB including mipmaps; startup calibration is not included in frame timing."
+    ],
+    "earlierQuietRun": {
+      "note": "Measured before a final choir-canopy curve correction adding 3,072 triangles. Kept to show the effect of shared GPU contention. These timings predate the final build.",
+      "settings": [
+        {
+          "name": "before",
+          "triangles": 1180310,
+          "viewport": [
+            1280,
+            800
+          ],
+          "ev100": 9.5,
+          "ao": true,
+          "reflectionScale": 1,
+          "albedo": [
+            0.44,
+            0.42,
+            0.39
+          ],
+          "atlas": null,
+          "calibration": null
+        },
+        {
+          "name": "after",
+          "triangles": 1143428,
+          "viewport": [
+            1280,
+            800
+          ],
+          "ev100": 9.5,
+          "ao": true,
+          "reflectionScale": 1,
+          "albedo": [
+            0.44,
+            0.42,
+            0.39
+          ],
+          "atlas": {
+            "width": 3079,
+            "height": 3883,
+            "shapes": 19,
+            "bytes": 63764038
+          },
+          "calibration": {
+            "gain": 0.8131162226200104,
+            "baseline": 0.19091882481074357,
+            "raw": 0.23479893968107754,
+            "current": 0.19091882690866901
+          }
+        }
+      ],
+      "summary": [
+        {
+          "pose": "nave",
+          "before": {
+            "count": 40,
+            "median": 9.732101,
+            "p25": 9.556937,
+            "p75": 9.928932,
+            "p95": 11.397659
+          },
+          "after": {
+            "count": 40,
+            "median": 9.677853,
+            "p25": 9.571896,
+            "p75": 10.077888,
+            "p95": 11.682572
+          },
+          "pairedRatio": {
+            "count": 40,
+            "median": 1.003076769679697,
+            "p25": 0.9766773262888471,
+            "p75": 1.0498509695858291,
+            "p95": 1.1304978904781762
+          }
+        },
+        {
+          "pose": "choir-aisle",
+          "before": {
+            "count": 40,
+            "median": 7.350763,
+            "p25": 7.302264,
+            "p75": 7.513094,
+            "p95": 8.740366
+          },
+          "after": {
+            "count": 40,
+            "median": 7.837921,
+            "p25": 7.751382,
+            "p75": 7.978336,
+            "p95": 9.394148
+          },
+          "pairedRatio": {
+            "count": 40,
+            "median": 1.061607609057229,
+            "p25": 1.0399360085081275,
+            "p75": 1.0829355160365453,
+            "p95": 1.2483399437017262
+          }
+        },
+        {
+          "pose": "apse",
+          "before": {
+            "count": 40,
+            "median": 8.928655,
+            "p25": 8.866781,
+            "p75": 9.623895,
+            "p95": 10.426715
+          },
+          "after": {
+            "count": 40,
+            "median": 8.986655,
+            "p25": 8.910947,
+            "p75": 9.702893,
+            "p95": 10.69742
+          },
+          "pairedRatio": {
+            "count": 40,
+            "median": 1.0069532309177587,
+            "p25": 0.9806775769223025,
+            "p75": 1.07170901054721,
+            "p95": 1.16360646761677
+          }
+        },
+        {
+          "pose": "nave-chapel",
+          "before": {
+            "count": 40,
+            "median": 6.912811,
+            "p25": 6.887645,
+            "p75": 7.053351,
+            "p95": 8.622785
+          },
+          "after": {
+            "count": 40,
+            "median": 6.527942,
+            "p25": 6.443527,
+            "p75": 6.602567,
+            "p95": 8.056669
+          },
+          "pairedRatio": {
+            "count": 40,
+            "median": 0.941489829411319,
+            "p25": 0.92082361848296,
+            "p75": 0.9539667047120708,
+            "p95": 1.1748448629230588
+          }
+        }
+      ]
+    }
+  }
+}

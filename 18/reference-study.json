@@ -1,0 +1,607 @@
+{
+  "subject": "Notre-Dame of Amiens, present interior",
+  "reviewed": "2026-12-12",
+  "purpose": "Day 18 procedural geometry and materials reference. Source photos are not bundled or used as textures.",
+  "method": "Actual photographs were inspected across the building. Columbia DeepZoom photos were reconstructed from original image tiles, with native crops for portal sculpture, tracery and capitals. Location-plan JPEGs and tiny thumbnails were excluded. Dimensions identify the originals, not overview sizes.",
+  "targetEra": "Existing medieval structure and stalls, later screens and Baroque furnishings, and modern seating.",
+  "sources": [
+    {
+      "id": "columbia-passages-1",
+      "part": "Northwest entrance",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-1",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/bb710a976e5bff3345fd47501126b58f.dzi",
+      "originalPixels": [
+        4750,
+        7117
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Plain dark door, pointed masonry recess, small rose, clustered shafts."
+    },
+    {
+      "id": "columbia-passages-2",
+      "part": "North nave chapels",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-2",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/d28ea213efd6b884a6e0131a9acf8d1c.dzi",
+      "originalPixels": [
+        4912,
+        7360
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Deep chapel openings beyond the aisle, tall dividing piers, dark gates under large windows."
+    },
+    {
+      "id": "columbia-passages-3",
+      "part": "South nave aisle",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-3",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/69a0590842f14cb446527d435cb5bc8e.dzi",
+      "originalPixels": [
+        5412,
+        7216
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Round main piers with attached shafts, deep foliage capitals, multiple rib mouldings and pale vaults."
+    },
+    {
+      "id": "columbia-passages-4",
+      "part": "Nave elevation",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-4",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/091884b508c8556f4158837f072be5ed.dzi",
+      "originalPixels": [
+        2832,
+        4256
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Four-light clerestory, blind triforium, large chapel windows visible through the arcade."
+    },
+    {
+      "id": "columbia-passages-5",
+      "part": "Nave pier base",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-5",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/eb3f306627f5adcf5015af2fa95bebb6.dzi",
+      "originalPixels": [
+        3872,
+        2592
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Polygonal plinth, deep scotia between round tori, wear concentrated near floor level."
+    },
+    {
+      "id": "columbia-passages-7",
+      "part": "Nave high vault",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-7",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/4a95eec7394da9e16d73e2690e35b9d2.dzi",
+      "originalPixels": [
+        2832,
+        4256
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Pale warm quadripartite webs, slender ribs and bosses; no general blue-and-gold ceiling paint."
+    },
+    {
+      "id": "columbia-passages-13",
+      "part": "Nave and pulpit",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-13",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/1bbd8388329c5f08ed938ebd88f43f18.dzi",
+      "originalPixels": [
+        4912,
+        7360
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Pale pulpit figures contrast with gilt drapery; choir side glazing is mostly pale and axial glazing more saturated."
+    },
+    {
+      "id": "columbia-passages-14",
+      "part": "Crossing and choir entrance",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-14",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/4f561336d9dccea9edecebf131db1d33.dzi",
+      "originalPixels": [
+        4912,
+        7360
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Clustered crossing piers; gate between pale lateral walls and tall dark stall-end spires."
+    },
+    {
+      "id": "columbia-passages-15",
+      "part": "Crossing platform",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-15",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/223e9822be514460243a183d8bb64bd8.dzi",
+      "originalPixels": [
+        4694,
+        7033
+      ],
+      "inspection": "1024 px overview and native crop of choir entrance",
+      "observed": "Marian monogram inside a ring of stars, open ironwork, crucifix, side enclosures and a shallow modern platform."
+    },
+    {
+      "id": "columbia-passages-16",
+      "part": "North transept interior",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-16",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/be2bd92c868c566ced845b1ddbdf0999.dzi",
+      "originalPixels": [
+        5412,
+        7216
+      ],
+      "inspection": "1024 px overview; native detail crop",
+      "observed": "Cool rose over ten pairs of lights and a lower gallery of five three-light arches, with two blocked central lights. Tall opaque lower wall, crucifix between two blind tracery panels and a small spider window over plain doors.",
+      "nativeDetailCrops": [
+        [
+          2977,
+          3464,
+          5412,
+          7216
+        ],
+        [
+          2760,
+          1155,
+          5250,
+          3897
+        ]
+      ]
+    },
+    {
+      "id": "columbia-passages-19",
+      "part": "South transept interior",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-19",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/d14770e8d8b8eed96f16d36300c12465.dzi",
+      "originalPixels": [
+        4245,
+        5628
+      ],
+      "inspection": "1024 px overview; native detail crop",
+      "observed": "Warm rose over eight pairs and five lower four-light arches. Outer halves of end arches are blind. Four tall blind tracery panels and a pointed portal gable with three winged reliefs.",
+      "nativeDetailCrops": [
+        [
+          1019,
+          2701,
+          3396,
+          5515
+        ]
+      ]
+    },
+    {
+      "id": "columbia-passages-23",
+      "part": "South double choir aisle",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-23",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/ad8ede2979d990c3d4d815a29d1fb807.dzi",
+      "originalPixels": [
+        2832,
+        4256
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Eight attached shafts on intermediary piers, large pale four-light windows, continuous low dado."
+    },
+    {
+      "id": "columbia-passages-24",
+      "part": "South choir screen",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-24",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/0bd2576bdae791d24141abcd529cec68.dzi",
+      "originalPixels": [
+        5412,
+        7216
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Pale ogee canopies above polychrome figures; red lower tomb panels with grey-green geometric ornament."
+    },
+    {
+      "id": "columbia-passages-25",
+      "part": "South aisle toward ambulatory",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-25",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/26fd51bc8ba2d91e778709cadfd9343d.dzi",
+      "originalPixels": [
+        2832,
+        4256
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Square vaults lead into angled bays; dense stained glass concentrated in chapels."
+    },
+    {
+      "id": "columbia-passages-30",
+      "part": "South ambulatory",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-30",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/053ba9884354c1a1483a1a89d7a771fa.dzi",
+      "originalPixels": [
+        5412,
+        7216
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Angled vault springing and chapel openings; dark chapel interiors behind pale ambulatory stone."
+    },
+    {
+      "id": "columbia-passages-31",
+      "part": "Southern radiating chapels",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-31",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/520e0273417ed0291f045ecaec62ac14.dzi",
+      "originalPixels": [
+        2832,
+        4256
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Paired lancets with small upper oculi; lower walls differ from straight choir aisle."
+    },
+    {
+      "id": "columbia-passages-32",
+      "part": "Saint Nicaise chapel",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-32",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/c0e81b033bc4a11cf3c8936c4735d878.dzi",
+      "originalPixels": [
+        4912,
+        7360
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Dense circular glass medallions, eighteenth-century boiserie and curved iron gate."
+    },
+    {
+      "id": "columbia-passages-37",
+      "part": "Axial Lady chapel",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-37",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/6fe7887bb41c899002ab79276fef65c6.dzi",
+      "originalPixels": [
+        5412,
+        7216
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Long straight sides and polygonal end, paired windows, painted dado, colored shafts and blue starry vault."
+    },
+    {
+      "id": "columbia-passages-39",
+      "part": "North ambulatory",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-39",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/2d9bb5627533782b497bf2c2540c8178.dzi",
+      "originalPixels": [
+        2832,
+        4256
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Transition to square bays, low blind arcading and pale windows of the straight aisle."
+    },
+    {
+      "id": "columbia-passages-40",
+      "part": "North choir aisle and capitals",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-passages-40",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/00eca2c8668b451f473a005c2d46e787.dzi",
+      "originalPixels": [
+        4723,
+        7077
+      ],
+      "inspection": "1024 px overview; native detail crop",
+      "observed": "Eight-shaft piers, curled foliage under angular abaci, three upper oculi above four-light windows.",
+      "nativeDetailCrops": [
+        [
+          1889,
+          0,
+          3873,
+          3043
+        ]
+      ]
+    },
+    {
+      "id": "columbia-ascent-0",
+      "part": "Transept from triforium",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-ascent-0",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/ace1042db9830c37068778b50edaa66f.dzi",
+      "originalPixels": [
+        4774,
+        7153
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Crossing star vault, east glazed triforium and west blind triforium; tall opaque north lower wall."
+    },
+    {
+      "id": "columbia-ascent-1",
+      "part": "Crossing and choir from above",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-ascent-1",
+      "imageManifest": "https://projects.mcah.columbia.edu/amiens-arthum/sites/default/files/deepzoom/a7b167b0ecc3be09c29ef07351dbce62.dzi",
+      "originalPixels": [
+        7360,
+        4912
+      ],
+      "inspection": "1024 px overview of original tiled photograph",
+      "observed": "Two stall levels behind lateral screens, screen tombs and modern crossing platform."
+    },
+    {
+      "id": "columbia-west-door",
+      "part": "West interior door",
+      "provider": "Columbia University / Andrew Tallon",
+      "page": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Nave-West-End-V2/",
+      "image": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Nave-West-End-V2/images/NaveWestEnd-Amiens_o_2.jpg",
+      "originalPixels": [
+        2880,
+        2880
+      ],
+      "inspection": "800 px overview; native source retrieved",
+      "observed": "Plain masonry pointed recess, dark twin timber doors with shallow rounded heads, low trefoil dado; no exterior statue array."
+    },
+    {
+      "id": "columbia-choir-face-0",
+      "part": "Stall canopy and eastern end",
+      "provider": "Columbia University / Andrew Tallon",
+      "page": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Choir/",
+      "image": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Choir/images/Choir_o_0.jpg",
+      "originalPixels": [
+        2880,
+        2880
+      ],
+      "inspection": "native panorama face",
+      "observed": "Deep projecting canopy, repeated ogees, open cresting, tall end spire; pale marble monuments with gilt accents."
+    },
+    {
+      "id": "columbia-choir-face-1",
+      "part": "High altar and Gloire",
+      "provider": "Columbia University / Andrew Tallon",
+      "page": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Choir/",
+      "image": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Choir/images/Choir_o_1.jpg",
+      "originalPixels": [
+        2880,
+        2880
+      ],
+      "inspection": "native panorama face",
+      "observed": "Forward altar with linen, canopy on the north side, hanging lamps, patterned red and pale marble platform, pale clouds, gilded mounts and long straight rays behind the high altar."
+    },
+    {
+      "id": "columbia-choir-face-2",
+      "part": "Opposite stall end",
+      "provider": "Columbia University / Andrew Tallon",
+      "page": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Choir/",
+      "image": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Choir/images/Choir_o_2.jpg",
+      "originalPixels": [
+        2880,
+        2880
+      ],
+      "inspection": "native panorama face",
+      "observed": "Tall carved backs with fleurs-de-lys, substantial handrests and lower seats, large end spire and lateral iron screen."
+    },
+    {
+      "id": "columbia-choir-face-3",
+      "part": "Choir looking west",
+      "provider": "Columbia University / Andrew Tallon",
+      "page": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Choir/",
+      "image": "https://projects.mcah.columbia.edu/ha/panos/Amiens/Choir/images/Choir_o_3.jpg",
+      "originalPixels": [
+        2880,
+        2880
+      ],
+      "inspection": "native panorama face",
+      "observed": "Long dark stall banks, tall canopies and western returns frame a central iron gate. Rows of individual chairs with a central opening."
+    },
+    {
+      "id": "south-screen-relief",
+      "part": "Saint Firmin screen relief",
+      "provider": "Doctrame research article, author photograph",
+      "page": "https://doctrame.hypotheses.org/535",
+      "image": "https://doctrame.hypotheses.org/files/2019/12/Fig3.jpg",
+      "originalPixels": [
+        10656,
+        5556
+      ],
+      "inspection": "native source overview and detail",
+      "observed": "Full figures in shallow narrative stages beneath pale openwork ogees; restrained red, blue, green and ochre garments."
+    },
+    {
+      "id": "diliff-nave-east",
+      "part": "Nave toward choir",
+      "provider": "David Iliff / Wikimedia Commons",
+      "license": "CC BY-SA 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Amiens_Cathedral_Nave_1%2C_Picardy%2C_France_-_Diliff.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/5/5b/Amiens_Cathedral_Nave_1%2C_Picardy%2C_France_-_Diliff.jpg",
+      "originalPixels": [
+        7000,
+        6002
+      ],
+      "inspection": "native source; 1600–1800 px overview",
+      "observed": "Open lateral chapels, clustered piers, pale vaults and selectively colored glazing."
+    },
+    {
+      "id": "diliff-nave-west",
+      "part": "West nave, organ and pulpit",
+      "provider": "David Iliff / Wikimedia Commons",
+      "license": "CC BY-SA 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Amiens_Cathedral_Nave_2%2C_Picardy%2C_France_-_Diliff.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/9/9b/Amiens_Cathedral_Nave_2%2C_Picardy%2C_France_-_Diliff.jpg",
+      "originalPixels": [
+        7000,
+        5871
+      ],
+      "inspection": "native source; 1600–1800 px overview; native organ crop",
+      "observed": "Opaque pipe case below the stone gallery glazing, three slender upper pavilions against the light, projecting positif, metal pipe shades, pierced gallery rail and four hanging pointed arches.",
+      "nativeDetailCrops": [
+        [
+          3000,
+          2400,
+          4000,
+          4400
+        ]
+      ]
+    },
+    {
+      "id": "diliff-crossing",
+      "part": "Crossing toward south",
+      "provider": "David Iliff / Wikimedia Commons",
+      "license": "CC BY-SA 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Amiens_Cathedral_Transept_Crossing%2C_Picardy%2C_France_-_Diliff.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/3/3c/Amiens_Cathedral_Transept_Crossing%2C_Picardy%2C_France_-_Diliff.jpg",
+      "originalPixels": [
+        7015,
+        5116
+      ],
+      "inspection": "native source; 1600–1800 px overview",
+      "observed": "Deep crossing piers, distinct south portal frontispiece, warm rose and raised lower gallery."
+    },
+    {
+      "id": "diliff-choir",
+      "part": "Choir toward sanctuary",
+      "provider": "David Iliff / Wikimedia Commons",
+      "license": "CC BY-SA 3.0",
+      "page": "https://commons.wikimedia.org/wiki/File:Amiens_Cathedral_Choir%2C_Picardy%2C_France_-_Diliff.jpg",
+      "image": "https://upload.wikimedia.org/wikipedia/commons/2/23/Amiens_Cathedral_Choir%2C_Picardy%2C_France_-_Diliff.jpg",
+      "originalPixels": [
+        2886,
+        2735
+      ],
+      "inspection": "native source; 1600–1800 px overview",
+      "observed": "Large carved canopy banks and two seat levels, pale side glazing, saturated axial window and modern benches."
+    },
+    {
+      "id": "durand-labyrinth",
+      "part": "Labyrinth plan",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/image/durand-labyrinth",
+      "originalPixels": [
+        1457,
+        1455
+      ],
+      "inspection": "Full drawing",
+      "observed": "Octagonal labyrinth spanning 12.14 m. The pairs of returns change at each axis, with a single entrance and a central plaque."
+    },
+    {
+      "id": "columbia-pavement-plan",
+      "part": "Original pavement fields",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/image/diagram-original-pavement-patterns-amiens",
+      "originalPixels": [
+        2396,
+        1619
+      ],
+      "inspection": "1320 px overview",
+      "observed": "Independent fields in the nave and aisles, small repeating units, borders, separate crossing and sanctuary layouts."
+    },
+    {
+      "id": "columbia-pavement-detail",
+      "part": "Pavement diagram",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/image/pavement-diagram",
+      "originalPixels": [
+        700,
+        951
+      ],
+      "inspection": "Full diagram",
+      "observed": "Stepped frets, crosses, grids and chequered fields use the same small black and pale stone squares."
+    },
+    {
+      "id": "amiens-labyrinth",
+      "part": "Labyrinth viewed from above",
+      "provider": "Wikimedia Commons",
+      "page": "https://commons.wikimedia.org/wiki/File:Amiens-maze.jpg",
+      "originalPixels": [
+        2077,
+        1168
+      ],
+      "inspection": "Full photograph",
+      "observed": "Dark turns inside pale borders, chequered corners and a dark central octagon."
+    },
+    {
+      "id": "amiens-plaque",
+      "part": "Labyrinth central plaque",
+      "provider": "Wikimedia Commons",
+      "page": "https://commons.wikimedia.org/wiki/File:Amiens_centre_labyrinthe_a.jpg",
+      "originalPixels": [
+        1665,
+        1435
+      ],
+      "inspection": "850 px overview",
+      "observed": "Floriated cross dividing the central field, four figures, smaller emblems and a narrow inscribed rim."
+    },
+    {
+      "id": "durand-north-transept-rose",
+      "part": "North transept rose tracery",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/image/durand-north-transept-rose",
+      "originalPixels": [
+        1546,
+        1380
+      ],
+      "inspection": "Full drawing; outer medallion centres counted by quadrant",
+      "observed": "Pentagram centre and twenty principal outer medallions alternating ten quatrefoils with ten trefoils. Smaller peripheral openings occupy the intervening spaces."
+    },
+    {
+      "id": "durand-west-rose",
+      "part": "West rose tracery",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/image/durand-west-rose",
+      "originalPixels": [
+        1400,
+        1298
+      ],
+      "inspection": "Full drawing; quadrant compared with the frontal photograph",
+      "observed": "Sixteen pointed outer leaf units at 22.5-degree intervals, with two large flame compartments between successive leaves. Curved branching bars form the Flamboyant tracery."
+    },
+    {
+      "id": "durand-arch-and-rib-profiles",
+      "part": "Arch and vault rib sections",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/image/durand-arch-and-rib-profiles",
+      "originalPixels": [
+        2304,
+        829
+      ],
+      "inspection": "Full drawing",
+      "observed": "Three distinct profiles: the ambulatory transverse arch, a diagonal rib and the nave aisle transverse arch. Rounded rolls, recessed hollows and narrow fillets distinguish the sections."
+    },
+    {
+      "id": "durand-nave-pier-plinth",
+      "part": "Nave compound pier base",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/image/durand-nave-pier-plinth",
+      "originalPixels": [
+        2361,
+        1657
+      ],
+      "inspection": "Full drawing",
+      "observed": "The main pier and each attached shaft have their own octagonal plinths, chamfered shoulders and moulded circular bases. Rounded lower rolls sit beneath closely spaced upper rings."
+    },
+    {
+      "id": "durand-aisle-respond",
+      "part": "Aisle respond bases",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/image/durand-aisle-respond",
+      "originalPixels": [
+        1472,
+        1975
+      ],
+      "inspection": "Full drawing",
+      "observed": "Adjacent shafts retain separate polygonal plinths, sloping shoulders and projecting base rolls. The stepped bases follow the compound wall respond."
+    },
+    {
+      "id": "columbia-ascent-6",
+      "part": "South transept rose and galleries",
+      "provider": "Columbia University, Media Center for Art History",
+      "page": "https://projects.mcah.columbia.edu/amiens-arthum/detail/amiens-cathedral-ascent-6",
+      "originalPixels": [
+        1840,
+        1228
+      ],
+      "inspection": "Full photograph and enlarged rose detail; paired lights counted by quadrant",
+      "observed": "Twelve pointed leaf units each contain two long figural flames, giving twenty-four large lights. Smaller ornamental lights fill the perimeter; dense gallery glazing sits directly beneath the rose."
+    }
+  ],
+  "limitations": [
+    "The regular 7.3 m module simplifies unequal bay widths. Moulding depths, fittings and other small dimensions are estimated from photographs.",
+    "Chapel furnishings, ironwork, painted surfaces and timber linings use a small number of related designs. Some historic furniture, sculptures and modern movable fittings are absent.",
+    "The abstract glass follows the colour, scale, density and framing of the photographed windows. It omits the narrative scenes and inscriptions.",
+    "Stall and screen figures, the organ, pulpit, altar sculpture and the plaque inlays use simplified volumes and motifs.",
+    "The floor follows the route and principal paving patterns. Local tile counts, sanctuary elevations and some changes of pattern differ from the plans.",
+    "Lighting, exposure, conservation state and movable seating vary between the photographs."
+  ]
+}

@@ -1,8 +1,8 @@
 import { BufferGeometry, Color, CubeCamera, CubeRenderTarget, DirectionalLight, DoubleSide, Float32BufferAttribute, Group, HalfFloatType, LinearFilter, LinearMipmapLinearFilter, Matrix4, Mesh, MeshBasicNodeMaterial, NearestFilter, NoBlending, OrthographicCamera, RenderTarget, Scene, StorageBufferAttribute, UnsignedByteType, Vector3, Vector4 } from 'three/webgpu';
 import { Fn, abs, attribute, cos, cubeTexture, dot, float, instanceIndex, int, max, mix, positionWorld, select, sin, step, storage, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } from 'three/tsl';
-import { potpack } from 'three/addons/libs/potpack.module.js';
 import { SkyMesh } from 'three/addons/objects/SkyMesh.js';
 import { kelvinToLinear } from './furnishings.js';
+import { glassKey, glassStyle, glassPlacements, insideGlass, calibrateTransmission, packGlassAtlas } from './glazing.js';
 
 // Daylight, in physical units: radiance in cd/m², illuminance in lux, for a
 // clear day at the sun's elevation (both vary with it).
@@ -61,6 +61,7 @@ export function createSky(renderer, settings) {
   sky.add(mesh);
   const target = new CubeRenderTarget(128, { type: HalfFloatType });
   target.texture.name = 'Sky';
+  const glassDaylight = uniform(new Color(1, 1, 1));
   const camera = new CubeCamera(1, 2000, target);
   const sun = new DirectionalLight(0xffffff, 0);
   sun.name = 'Sun';
@@ -80,6 +81,7 @@ export function createSky(renderer, settings) {
   const radiance = uniform(new Color());
   const light = scale => {
     const { illuminance, color } = sunlight(settings.sunElevation, sun.color);
+    glassDaylight.value.copy(color); // sunlight() normalises luminance to one
     sun.intensity = illuminance * settings.sun * settings.daylight * scale;
     sun.visible = sun.intensity > 0;
     radiance.value.copy(color).multiplyScalar(sun.intensity);
@@ -92,7 +94,7 @@ export function createSky(renderer, settings) {
     light(scale);
   };
   return {
-    texture: target.texture, target, sun, group, mesh, radiance,
+    texture: target.texture, target, sun, group, mesh, radiance, glassDaylight,
     // The sky's radiance for scene.backgroundIntensity, times `scale`.
     intensity: (scale = 1) => skyScale * settings.daylight * scale,
     // Draws the sky for the sun where the settings put it and sets the sun
@@ -125,7 +127,7 @@ export function createSky(renderer, settings) {
 //            light a metre wide); a point looks at the four texels round
 //            it, so one at the rim of a window still finds it.
 //   glass    the stained glass (`pattern`, materials.js) drawn flat once per
-//            shape of window (eleven), at GLASS_TEXEL in the window's own
+//            window shape and design family, at GLASS_TEXEL in the window's own
 //            metres, into one atlas with mipmaps, nothing outside each
 //            window's outline; again when the grisaille changes.
 // A point follows its ray towards the sun to its window's plane and reads
@@ -137,7 +139,7 @@ export function createSky(renderer, settings) {
 // what the glass lets through on average (measureGlass()), over every
 // window.
 const GLASS_TEXEL = .01, GLASS_PAD = 32, SUN_DISC = .0093, GLASS_SAMPLES = 64;
-export function createSunTint(glass, pattern, size = 2048) {
+export function createSunTint(glass, pattern, { size = 2048, baselinePattern = pattern, maxTextureDimension2D = 4096 } = {}) {
   const target = new RenderTarget(size, size, { type: UnsignedByteType, depthBuffer: true });
   target.texture.name = 'Windows seen from the sun';
   target.texture.minFilter = target.texture.magFilter = NearestFilter;
@@ -152,15 +154,15 @@ export function createSunTint(glass, pattern, size = 2048) {
 
   // The shapes, each a rectangle of the atlas round its outline.
   const windows = glass.geometry.userData.windows, shapes = new Map();
-  for (const { tag } of windows) {
-    const key = tag.join();
+  for (const { tag, style: suppliedStyle } of windows) {
+    const style = glassStyle(tag, suppliedStyle), key = glassKey(tag, style);
     if (shapes.has(key)) continue;
     const [half, spring, rise, sill] = tag, rose = sill < 0;
     const x0 = -half, x1 = half, y0 = rose ? spring - half : sill, y1 = rose ? spring + half : spring + rise;
-    shapes.set(key, { tag, x0, y0, w: Math.ceil((x1 - x0) / GLASS_TEXEL) + 2 * GLASS_PAD, h: Math.ceil((y1 - y0) / GLASS_TEXEL) + 2 * GLASS_PAD });
+    shapes.set(key, { tag, style, x0, y0, w: Math.ceil((x1 - x0) / GLASS_TEXEL) + 2 * GLASS_PAD, h: Math.ceil((y1 - y0) / GLASS_TEXEL) + 2 * GLASS_PAD });
   }
-  const packed = potpack([...shapes.values()]), W = packed.w, H = packed.h;
-  const quads = { position: [], uv: [], tag: [], index: [] };
+  const packed = packGlassAtlas([...shapes.values()], maxTextureDimension2D), W = packed.w, H = packed.h;
+  const quads = { position: [], uv: [], tag: [], style: [], index: [] };
   for (const shape of shapes.values()) {
     // Atlas uv = offset + local × scale (v down the texture, y up the glass).
     shape.atlas = new Vector4((shape.x + GLASS_PAD - shape.x0 / GLASS_TEXEL) / W, (shape.y + shape.h - GLASS_PAD + shape.y0 / GLASS_TEXEL) / H, 1 / (GLASS_TEXEL * W), -1 / (GLASS_TEXEL * H));
@@ -168,7 +170,7 @@ export function createSunTint(glass, pattern, size = 2048) {
     for (const [cx, cy] of [[0, 0], [1, 0], [1, 1], [0, 1]]) {
       const lx = shape.x0 + (cx * shape.w - GLASS_PAD) * GLASS_TEXEL, ly = shape.y0 + (cy * shape.h - GLASS_PAD) * GLASS_TEXEL;
       const u = a.x + lx * a.z, v = a.y + ly * a.w;
-      quads.position.push(u * 2 - 1, 1 - v * 2, 0); quads.uv.push(lx, ly); quads.tag.push(...shape.tag);
+      quads.position.push(u * 2 - 1, 1 - v * 2, 0); quads.uv.push(lx, ly); quads.tag.push(...shape.tag); quads.style.push(...shape.style);
     }
     quads.index.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
@@ -176,13 +178,19 @@ export function createSunTint(glass, pattern, size = 2048) {
   sheet.setAttribute('position', new Float32BufferAttribute(quads.position, 3));
   sheet.setAttribute('uv', new Float32BufferAttribute(quads.uv, 2));
   sheet.setAttribute('tag', new Float32BufferAttribute(quads.tag, 4));
+  sheet.setAttribute('glassStyle', new Float32BufferAttribute(quads.style, 4));
   sheet.setIndex(quads.index);
-  // What each point lets through, nothing outside the outline (premultiplied
-  // by it, so the blur of the mipmaps softens the outline too), and the
-  // outline in alpha.
-  const glassMaterial = new MeshBasicNodeMaterial({ side: DoubleSide, blending: NoBlending });
-  const flatGlass = pattern(uv(), attribute('tag', 'vec4')), inside = step(0, flatGlass.edge);
-  glassMaterial.colorNode = vec4(flatGlass.clear.min(1).mul(inside), inside);
+  // Transmission is premultiplied by the outline so mipmaps soften it.
+  // Alpha also stores the lead mask for the visible panes.
+  const flatMaterial = draw => {
+    const material = new MeshBasicNodeMaterial({ side: DoubleSide, blending: NoBlending });
+    const drawn = draw(uv(), attribute('tag', 'vec4'), attribute('glassStyle', 'vec4')), inside = step(0, drawn.edge);
+    // RGB is transmitted light and alpha is the lead mask. The sample
+    // plan already excludes the outside of the opening analytically.
+    material.colorNode = vec4(drawn.clear.min(1).mul(inside), drawn.opaque.mul(inside));
+    return material;
+  };
+  const glassMaterial = flatMaterial(pattern), baselineMaterial = flatMaterial(baselinePattern);
   const flat = new Scene(), flatCamera = new OrthographicCamera(-1, 1, 1, -1, -1, 1);
   const sheetMesh = new Mesh(sheet, glassMaterial);
   sheetMesh.frustumCulled = false;
@@ -192,26 +200,39 @@ export function createSunTint(glass, pattern, size = 2048) {
   // Points over every shape (a grid in its rectangle, in the atlas), each
   // shape weighed by its area and how many windows have it.
   const counts = new Map();
-  for (const { tag } of windows) counts.set(tag.join(), (counts.get(tag.join()) ?? 0) + 1);
+  for (const { tag, style } of windows) { const key = glassKey(tag, style); counts.set(key, (counts.get(key) ?? 0) + 1); }
   const samplePoints = [], weights = [];
   for (const [key, shape] of shapes) {
     const width = (shape.w - 2 * GLASS_PAD) * GLASS_TEXEL, height = (shape.h - 2 * GLASS_PAD) * GLASS_TEXEL;
-    weights.push(counts.get(key) * width * height);
+    const valid = [];
     for (let j = 0; j < GLASS_SAMPLES; j++) for (let i = 0; i < GLASS_SAMPLES; i++) {
       const lx = shape.x0 + (i + .5) / GLASS_SAMPLES * width, ly = shape.y0 + (j + .5) / GLASS_SAMPLES * height;
-      samplePoints.push(shape.atlas.x + lx * shape.atlas.z, shape.atlas.y + ly * shape.atlas.w);
+      if (insideGlass(shape.tag, lx, ly)) valid.push(shape.atlas.x + lx * shape.atlas.z, shape.atlas.y + ly * shape.atlas.w);
     }
+    samplePoints.push(...valid);
+    // Match the original measure's rectangle-area weighting, sampling
+    // only its actual opening. The baseline and new design share points.
+    for (let i = 0; i < valid.length / 2; i++) weights.push(counts.get(key) * width * height / (valid.length / 2));
   }
   const sampleCount = samplePoints.length / 2;
-  const points = new StorageBufferAttribute(new Float32Array(samplePoints), 2), readings = new StorageBufferAttribute(new Float32Array(sampleCount * 2), 2);
+  const points = new StorageBufferAttribute(new Float32Array(samplePoints), 2), readings = new StorageBufferAttribute(new Float32Array(sampleCount * 4), 4);
   const measure = Fn(() => {
     const texel = texture(atlas.texture, storage(points, 'vec2', sampleCount).toReadOnly().element(instanceIndex)).level(0);
-    storage(readings, 'vec2', sampleCount).element(instanceIndex).assign(vec2(dot(texel.rgb, vec3(.2126, .7152, .0722)), texel.a));
+    storage(readings, 'vec4', sampleCount).element(instanceIndex).assign(texel);
   })().computeKernel([64]);
 
   // Each window's frame: its origin, the direction across it, its normal
   // (up its plane is always up), and its shape's place in the atlas.
-  const frames = uniformArray(windows.flatMap(({ origin, u, w, tag }) => [new Vector4(...origin, 0), new Vector4(...u, 0), new Vector4(...w, 0), shapes.get(tag.join()).atlas]), 'vec4');
+  const places = glassPlacements(windows, shapes);
+  const frames = uniformArray(windows.flatMap(({ origin, u, w }, i) => [new Vector4(...origin, 0), new Vector4(...u, 0), new Vector4(...w, 0), places[i]]), 'vec4');
+  const atlasUV = [], localUV = glass.geometry.getAttribute('uv'), windowIds = glass.geometry.getAttribute('window');
+  for (let i = 0; i < localUV.count; i++) {
+    const place = places[windowIds.getX(i)];
+    atlasUV.push(place.x + localUV.getX(i) * place.z, place.y + localUV.getY(i) * place.w);
+  }
+  glass.geometry.setAttribute('glassAtlas', new Float32BufferAttribute(atlasUV, 2));
+  const transmissionGain = uniform(1), calibration = { gain: 1, baseline: 0, raw: 0, current: 0 };
+  glass.material.userData.useGlassAtlas?.(atlas.texture, transmissionGain);
   const matrix = uniform(new Matrix4()), toSun = uniform(new Vector3(0, 1, 0)), enabled = uniform(1), clearColour = new Color();
   const node = Fn(() => {
     const clip = matrix.mul(vec4(positionWorld, 1)), st = vec2(clip.x.mul(.5).add(.5), clip.y.mul(-.5).add(.5)).toVar();
@@ -230,9 +251,18 @@ export function createSunTint(glass, pattern, size = 2048) {
     const local = vec2(dot(q, across), q.y);
     // The sun's disc, seen from the point, covers this much of the glass.
     const level = along.abs().mul(SUN_DISC / GLASS_TEXEL).max(1).log2();
-    const light = texture(atlas.texture, place.xy.add(local.mul(place.zw))).level(level).rgb;
+    const light = texture(atlas.texture, place.xy.add(local.mul(place.zw))).level(level).rgb.mul(transmissionGain).min(1);
     return select(found.greaterThan(0).and(inside), light, vec3(1));
   })();
+  const renderPattern = (renderer, material) => {
+    const previous = renderer.getRenderTarget(), alpha = renderer.getClearAlpha(), colour = renderer.getClearColor(new Color());
+    sheetMesh.material = material;
+    renderer.setRenderTarget(atlas);
+    renderer.setClearColor(0x000000, 0);
+    renderer.render(flat, flatCamera);
+    renderer.setRenderTarget(previous);
+    renderer.setClearColor(colour, alpha);
+  };
   return {
     // 1 where no glass is in the way, or while `enabled` is 0 (the bake,
     // which hides the glass and dims the sun by WINDOW instead).
@@ -255,24 +285,24 @@ export function createSunTint(glass, pattern, size = 2048) {
     },
     // The glass, flat (again when the grisaille changes).
     renderGlass(renderer) {
-      const previous = renderer.getRenderTarget();
-      renderer.setRenderTarget(atlas);
-      renderer.render(flat, flatCamera);
-      renderer.setRenderTarget(previous);
+      renderPattern(renderer, glassMaterial);
     },
     // What the glass lets through on average (its luminance), over the
     // windows' area, lead and iron included.
     async measureGlass(renderer) {
-      renderer.compute(measure, sampleCount);
-      const values = new Float32Array(await renderer.getArrayBufferAsync(readings)), per = GLASS_SAMPLES * GLASS_SAMPLES;
-      let light = 0, area = 0;
-      weights.forEach((weight, s) => {
-        let l = 0, a = 0;
-        for (let k = s * per; k < (s + 1) * per; k++) { l += values[k * 2]; a += values[k * 2 + 1]; }
-        if (a > 0) { light += weight * l / a; area += weight; }
-      });
-      return area > 0 ? light / area : 0;
+      const read = async material => {
+        renderPattern(renderer, material);
+        renderer.compute(measure, sampleCount);
+        return new Float32Array(await renderer.getArrayBufferAsync(readings));
+      };
+      try {
+        const baseline = await read(baselineMaterial), current = await read(glassMaterial);
+        Object.assign(calibration, calibrateTransmission(baseline, current, weights));
+        transmissionGain.value = calibration.gain;
+        return calibration.current;
+      } finally { renderPattern(renderer, glassMaterial); }
     },
-    atlas
+    atlas, calibration,
+    atlasStats: { width: W, height: H, shapes: shapes.size, bytes: Math.ceil(W * H * 4 * 4 / 3) }
   };
 }

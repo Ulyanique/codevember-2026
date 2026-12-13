@@ -1,6 +1,6 @@
 import { Color, DoubleSide, Euler, LightingNode, Matrix3, Matrix4, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MeshPhysicalNodeMaterial, Vector3 } from 'three/webgpu';
 import {
-  Fn, If, Loop, hash, float, vec2, vec3, vec4, mat3, uniform, uv, select, smoothstep, mix, min, max, abs, atan, cos, sin, fwidth, step,
+  Fn, If, hash, float, vec2, vec3, vec4, mat3, uniform, uv, select, smoothstep, mix, min, max, abs, atan, cos, sin, fwidth, step,
   positionWorld, positionView, normalViewGeometry, normalWorldGeometry, attribute, mx_cell_noise_float,
   normalView, positionViewDirection, positionWorldDirection, cameraWorldMatrix, cameraViewMatrix, roughness, clearcoatRoughness, clearcoatNormalView, pmremTexture, reflectVector, cubeTexture,
   cameraProjectionMatrix,
@@ -10,6 +10,7 @@ import { derived, LABYRINTH, M } from './cathedral.js';
 import { pavingGrid, pavingMaps } from './pavement.js';
 import { foliageMap, fleurMap } from './carving.js';
 import { noise } from './noise-volume.js';
+import { cathedralGlass, voronoi } from './glazing.js';
 import { createFloorReflection } from './floor-reflection.js';
 
 // Every surface is procedural and world-space: there are no image textures.
@@ -485,50 +486,47 @@ export const glassGlow = uniform(1);
 // 0: the full medieval palette; 1: pale grisaille, faintly aqua.
 export const grisailleGlass = uniform(.7);
 
-// Stained glass lit by the sky behind it, laid out like a 13th-century
-// medallion window. Each lancet knows its shape (a per-vertex tag from
-// cathedral.js: half-width, springing, rise, sill), so the layout follows
-// its outline:
-//   border    a ruby band, a fillet of white pearls and a blue band;
-//   medallions stacked up the centre, ruby or blue ground in turn, with
-//             figure pieces (white, flesh, amber, green, murrey) and grisaille
-//             painting, ringed by a white and amber rim;
-//   ground    between them the blue diagonal mosaic of Chartres, squares in
-//             red fillets.
-// Every piece is pot-metal glass with its own density, streaks and seed
-// bubbles, held in lead cames, with iron saddle bars across. The rose
-// repeats in sixteen sectors.
-export function createGlass(glow = glassGlow, sky = null) {
+// Stained glass lit by the sky. The generator supplies each pane's shape
+// and sublights. glazing.js draws the nave grisaille, geometric bands
+// and three radial patterns. The same
+// atlas supplies the visible panes and the colour of their sunlight.
+export function createGlass(glow = glassGlow, sky = null, daylight = vec3(1)) {
   // Seen from both sides: the panes are drawn facing out of the building.
   const material = new MeshStandardNodeMaterial({ color: new Color().setRGB(.015, .015, .02), roughness: .05, metalness: 0, side: DoubleSide });
   material.name = 'Stained glass';
-  const { clear, opaque, texture } = stainedGlass(uv().toVar(), attribute('tag', 'vec4'));
-  // Lit by the sky behind it, along the view ray (sky.js), at `glow`.
-  const behind = sky ? cubeTexture(sky, positionWorldDirection).rgb : vec3(1);
-  material.emissiveNode = clear.mul(behind).mul(glow);
-  material.colorNode = mix(vec3(.012, .012, .016), vec3(.035, .034, .036), opaque);
-  material.metalnessNode = opaque.mul(.6);
-  material.roughnessNode = mix(texture.r.mul(.08).add(.03), float(.45), opaque);
-  material.normalNode = bump(texture.g.mul(.0006).add(opaque.mul(.002)));
+  const local = uv().toVar();
+  // Painted glass mixes the blue directional sky with the broader daylight
+  // illuminating the pane. Keep the original view-ray radiance exactly in
+  // luminance; changing its direction towards the bright horizon washed
+  // out the drawing. The daylight colour is normalised to unit luminance.
+  const directionalSky = sky ? cubeTexture(sky, positionWorldDirection).rgb.toVar() : vec3(1);
+  const behind = mix(directionalSky, daylight.mul(directionalSky.dot(vec3(.2126, .7152, .0722))), .85);
+  const shade = ({ clear, opaque, texture: detail }) => {
+    material.emissiveNode = clear.mul(behind).mul(glow);
+    material.colorNode = mix(vec3(.012, .012, .016), vec3(.012, .011, .014), opaque);
+    material.metalnessNode = opaque.mul(.08);
+    material.roughnessNode = mix(detail.r.mul(.1).add(.12), float(.85), opaque);
+    material.normalNode = bump(detail.g.mul(.0006).add(opaque.mul(.002)));
+  };
+  shade(stainedGlass(local, attribute('tag', 'vec4'), attribute('glassStyle', 'vec4')));
+  // createSunTint supplies a shared, mipmapped pattern atlas before the
+  // first scene render. One atlas sample replaces the procedural drawing
+  // per frame; a small noise read retains close-up ripples in the panes.
+  material.userData.useGlassAtlas = (atlas, gain) => {
+    const sample = texture(atlas, attribute('glassAtlas', 'vec2')).toVar();
+    shade({ clear: sample.rgb.mul(gain).min(1), opaque: sample.a, texture: noise(vec3(local.mul(vec2(.7, 1.8)), 0), .5) });
+    material.needsUpdate = true;
+  };
   return material;
 }
 
-// Nearest feature distance of a jittered grid, the distance to the nearest
-// cell's edge (the bisector with the second nearest feature: a true
-// distance, so its lead can be filtered like a line), and the nearest cell.
-const voronoi = Fn(([pt]) => {
-  const cell = pt.floor(), fr = pt.fract();
-  const d1 = float(9).toVar(), d2 = float(9).toVar(), r1 = vec2(0).toVar(), r2 = vec2(0).toVar(), id = vec2(0).toVar();
-  Loop(3, 3, ({ i, j }) => {
-    const o = vec2(float(i).sub(1), float(j).sub(1)), k = cell.add(o);
-    const jitter = vec2(mx_cell_noise_float(vec3(k, 1)), mx_cell_noise_float(vec3(k, 2))).mul(.8).add(.1);
-    const rel = o.add(jitter).sub(fr), dd = rel.dot(rel);
-    If(dd.lessThan(d1), () => { d2.assign(d1); r2.assign(r1); d1.assign(dd); r1.assign(rel); id.assign(k); }).ElseIf(dd.lessThan(d2), () => { d2.assign(dd); r2.assign(rel); });
-  });
-  return vec4(d1.sqrt(), d2.sub(d1).div(r2.sub(r1).length().mul(2).max(1e-6)), id);
-});
+export function stainedGlass(local, tag, style) {
+  return cathedralGlass(local, tag, style, grisailleGlass);
+}
 
-// The layout at `local` (metres in the window's plane, x across from its
+// The original medallion layout, retained only for startup calibration of
+// the new atlas to the accepted light transmission. It is not drawn on
+// the building. The layout at `local` (metres in the window's plane, x across from its
 // axis, y up) of a window of shape `tag`: what each point lets through
 // (`clear`), the lead and iron (`opaque`), the glass's texture, and how far
 // inside the window's outline the point is (`edge`, negative outside). The
@@ -536,7 +534,7 @@ const voronoi = Fn(([pt]) => {
 // point its ray crosses the window, so the light on the floor is as sharp as
 // the glass. The noise is read at level 0, its finest, whatever the distance:
 // inside a branch there are no derivatives to choose a level by.
-export function stainedGlass(local, tag) {
+export function stainedGlassBaseline(local, tag) {
   const hw = tag.x, spring = tag.y, rise = tag.z, sill = tag.w;
   const isRose = sill.lessThan(0);
   const x = local.x, y = local.y, ax = abs(x);

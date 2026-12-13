@@ -1,7 +1,7 @@
 import { Box3, Color, CubeCamera, CubeRenderTarget, DoubleSide, FrontSide, HalfFloatType, Mesh, MeshBasicNodeMaterial, NoToneMapping, PerspectiveCamera, PMREMGenerator, Scene, Vector3 } from 'three/webgpu';
 import { createDisplayOutput, createDisplayRenderer } from './display-output.js';
 import { buildCathedral, pendulumAnchor, crossingAnchor, derived, NAVE, M, BOUNDS } from './cathedral.js';
-import { createStone, createPlainStone, createFloor, createGlass, stainedGlass, createOak, createBrass, glassGlow, probe, crossingProbe, withProbe, floorReflection, weathering, stoneAlbedo, grisailleGlass } from './materials.js';
+import { createStone, createPlainStone, createFloor, createGlass, stainedGlass, stainedGlassBaseline, createOak, createBrass, glassGlow, probe, crossingProbe, withProbe, floorReflection, weathering, stoneAlbedo, grisailleGlass } from './materials.js';
 import { reflector, mrt, vec4, specularColorBlended, roughness } from 'three/tsl';
 import { createFloorReflection } from './floor-reflection.js';
 import { createTemporalFloorReflection } from './reflection-temporal.js';
@@ -103,7 +103,7 @@ export async function startExperiment() {
   // The sky (sky.js), drawn into a cube map: the bake's daylight, and what
   // the glass glows with.
   const sky = createSky(renderer, settings);
-  const materials = { stone: createStone(), plainStone: createPlainStone(), floor: createFloor(anchor, reflectionFilter), plainFloor: createFloor(anchor), glass: createGlass(glassGlow, sky.texture), planks: createOak('x'), panels: createOak('y'), brass };
+  const materials = { stone: createStone(), plainStone: createPlainStone(), floor: createFloor(anchor, reflectionFilter), plainFloor: createFloor(anchor), glass: createGlass(glassGlow, sky.texture, sky.glassDaylight), planks: createOak('x'), panels: createOak('y'), brass };
   const add = (geometry, material, name) => {
     const mesh = new Mesh(geometry, material);
     mesh.name = name;
@@ -179,7 +179,7 @@ export async function startExperiment() {
   // roughness, box-projected onto its inside (materials.js). Taken again
   // whenever a bake finishes. The nave's, from the middle of its floor:
   // the baked materials take their reflections from it, the objects the bake
-  // does not light (glass, brass) their ambient light too, and the nave's
+  // does not light (iron, brass) their ambient light too, and the nave's
   // ball mirrors it. Its box is the nave with its aisles, where the
   // reflections matter most. The crossing's is for the ball that hangs there
   // alone: seen from the nave's, 30 m off, the floor under that ball is a
@@ -224,7 +224,7 @@ export async function startExperiment() {
   // through in dashed lines.
   for (const mesh of [...baked, ...furnishings.solid]) { mesh.castShadow = mesh.receiveShadow = true; mesh.material.shadowSide = DoubleSide; }
   furnishings.group.traverse(object => { if (object.isMesh) object.receiveShadow = true; });
-  const tint = createSunTint(glass, stainedGlass);
+  const tint = createSunTint(glass, stainedGlass, { baselinePattern: stainedGlassBaseline, maxTextureDimension2D: renderer.backend.device.limits.maxTextureDimension2D });
   tint.renderGlass(renderer);
   sky.sun.colorNode = sky.radiance.mul(tint.node);
   sky.sun.castShadow = true;
@@ -267,6 +267,10 @@ export async function startExperiment() {
   const building = new Box3(new Vector3(...BOUNDS.min), new Vector3(...BOUNDS.max));
   for (const material of [materials.stone, materials.plainStone, materials.floor, materials.plainFloor, materials.planks, materials.panels]) material.lightMapNode = bake.node;
   for (const material of [materials.stone, materials.plainStone, materials.planks, materials.panels]) withProbe(material);
+  // A faint room reflection off the rippled surfaces. Using the full
+  // environment here projected bright nave windows over the north rose.
+  // The visible sky and the transmitted-light atlas retain their gain.
+  withProbe(materials.glass, .18);
   // The baked light alone (&view=light, or the panel): the baked surfaces
   // drawn grey, lit by nothing else, to watch the probes take their light.
   const bakedView = {
