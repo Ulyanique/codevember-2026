@@ -33,7 +33,7 @@ function polygon(points) {
     // The same edge bows identically when traversed in reverse, so
     // neighbouring hand-cut pieces meet without cracks or double leads.
     const sign = dx > 0 || (dx === 0 && dy > 0) ? 1 : -1;
-    const bow = Math.sin(x * 1.73 + y * .81) * Math.min(.22, length * .035) * sign / (length || 1);
+    const bow = Math.sin(x * 1.73 + y * .81) * Math.min(.34, length * .04) * sign / (length || 1);
     path.quadraticCurveTo(x + dy * bow, y - dx * bow, ...b);
   }
   path.closePath();
@@ -121,16 +121,21 @@ function drawPanel(ctx, mask, family, variant) {
     mask.stroke(path);
   }
 
-  function engraving(path, width = .65) {
+  function engraving(path, width = .65, opacity = .64) {
     ctx.strokeStyle = '#272420';
-    ctx.globalAlpha = .64;
+    ctx.globalAlpha = opacity;
     ctx.lineWidth = width;
     ctx.stroke(path);
     ctx.globalAlpha = 1;
   }
 
-  // A complete diamond lattice, with quiet variation contained by its lead.
-  // The choir is predominantly clear; the other families remain jewel-rich.
+  // The field stays orderly at window scale, but every shared intersection
+  // is cut a little off the rule. Both neighbouring panes use that same
+  // intersection, so the irregularity never opens cracks in the leading.
+  const quarryPoint = (x, y) => [
+    x + Math.sin(x * .73 + y * .29 + variant * 2.3) * .85,
+    y + Math.sin(x * .31 - y * .47 + family * 1.7) * .95
+  ];
   ctx.fillStyle = clear ? CLEAR[0] : primary[0];
   ctx.fillRect(0, 0, WIDTH, HEIGHT);
   mask.fillStyle = '#000';
@@ -140,14 +145,26 @@ function drawPanel(ctx, mask, family, variant) {
       const x = col * 24 + (row % 2) * 12, y = row * 20;
       const index = ((row + 18) * 7 + col + 8 + variant) % 17;
       const colour = clear ? CLEAR[index % 3] : index === 0 ? EMERALD : index % 5 < 2 ? secondary[index % 3] : primary[index % 3];
-      piece(polygon([[x, y - 20], [x + 12, y], [x, y + 20], [x - 12, y]]), colour, clear ? .9 : 1.1);
-      if (!clear || index % 5 === 0) {
-        // Fired grisaille lives inside each cut, leaving a bright rim at
-        // the lead. These are geometric hatch marks, not surface cracks.
-        engraving(pathFrom([[x - 7, y], [x, y - 12], [x + 7, y], [x, y + 12], [x - 7, y]]), .5);
-        for (const side of [-1, 1]) {
-          engraving(pathFrom([[x + side * 3, y - 7], [x + side * 6, y], [x + side * 3, y + 7]]), .45);
+      const corners = [[x, y - 20], [x + 12, y], [x, y + 20], [x - 12, y]].map(([a, b]) => quarryPoint(a, b));
+      piece(polygon(corners), colour, clear ? .85 : .9);
+      if (!clear) {
+        // Unequal curved cuts break the broad blue/ruby field. Their
+        // colours stay within the same batch instead of making confetti.
+        const shoulder = index % 2 ? -1 : 1;
+        const cut = new Path2D();
+        cut.moveTo(...corners[0]);
+        cut.quadraticCurveTo(x + shoulder * (3 + index % 3), y - 4, ...corners[2]);
+        piece(cut, null, .6);
+        const inset = new Path2D();
+        inset.moveTo(x - 5, y + 8);
+        inset.bezierCurveTo(x - 8, y - 3, x - 2, y - 13, x + 3, y - 9);
+        inset.bezierCurveTo(x + 7, y - 5, x + 4, y + 2, x + 1, y + 1);
+        engraving(inset, .62, .52);
+        for (let hatch = 0; hatch < 3; hatch++) {
+          engraving(pathFrom([[x - 5 + hatch, y + 3 - hatch * 3], [x - 2 + hatch, y + 5 - hatch * 3]]), .42, .5);
         }
+      } else if (index % 5 === 0) {
+        engraving(pathFrom([[x - 7, y], [x, y - 12], [x + 7, y], [x, y + 12], [x - 7, y]]), .45, .48);
       }
     }
   }
@@ -158,13 +175,60 @@ function drawPanel(ctx, mask, family, variant) {
       const r = i % 2 ? radius * .42 : radius;
       return [x + Math.cos(angle) * r, y + Math.sin(angle) * r];
     });
-    const colours = clear ? [primary[0], PALE, secondary[1], AMBER] : [primary[1], secondary[0], AMBER, EMERALD];
+    const colours = clear ? [primary[0], PALE, secondary[1], AMBER] : [primary[1], secondary[0], AMBER, primary[2]];
     for (let i = 0; i < vertices.length; i++) {
-      piece(polygon([[x, y], vertices[i], vertices[(i + 1) % vertices.length]]), colours[(i + variant) % colours.length], .95);
+      const a = vertices[i], b = vertices[(i + 1) % vertices.length];
+      piece(polygon([[x, y], a, b]), colours[(i + variant) % colours.length], .72);
+      // Thin facets and a curved fired stroke within each point retain a
+      // bright edge without outlining every pane with a second black line.
+      const tip = i % 2 ? b : a;
+      const at = t => [x + (tip[0] - x) * t, y + (tip[1] - y) * t];
+      const curve = new Path2D();
+      curve.moveTo(...at(.43));
+      curve.quadraticCurveTo((a[0] + b[0] + x) / 3, (a[1] + b[1] + y) / 3, ...at(.84));
+      engraving(curve, .5, .6);
+      if (i % 4 === (variant ? 1 : 0)) {
+        const centre = [(a[0] + b[0] + x) / 3, (a[1] + b[1] + y) / 3];
+        piece(polygon([at(.58), at(.82), centre]), PALE, .48);
+      }
     }
-    piece(polygon(vertices), null, 1.5);
-    piece(regularPolygon(x, y, 6.2, points), PALE, 1.1);
-    piece(regularPolygon(x, y, 3.1, 4), variant ? AMBER : secondary[0], .85);
+    piece(polygon(vertices), null, 1.2);
+    piece(regularPolygon(x, y, 6.2, points), PALE, .9);
+    // A small ring of coloured tesserae, rather than one flat central disc.
+    for (let i = 0; i < points; i++) {
+      const a = i * Math.PI * 2 / points + phase;
+      const at = (r, offset) => [x + Math.cos(a + offset) * r, y + Math.sin(a + offset) * r];
+      piece(polygon([at(3.1, 0), at(5.5, -.22), at(5.5, .22)]), i % 2 ? secondary[0] : AMBER, .42);
+    }
+    piece(regularPolygon(x, y, 2.6, 4), variant ? AMBER : secondary[0], .7);
+  }
+
+  function compass(x, y, radius, count, row) {
+    // Interlaced pointed cells turn the large central disc into a small
+    // rose: the primary geometry is still readable after atlas reduction,
+    // while silver slivers and hatched colour fill its individual cuts.
+    for (let i = 0; i < count; i++) {
+      const angle = i * Math.PI * 2 / count + row * .11;
+      const width = Math.PI / count * .84;
+      const at = (r, offset = 0) => [x + Math.cos(angle + offset) * r, y + Math.sin(angle + offset) * r];
+      const cell = new Path2D();
+      cell.moveTo(...at(radius * .33));
+      cell.bezierCurveTo(...at(radius * .63, -width), ...at(radius * .88, -width * .8), ...at(radius));
+      cell.bezierCurveTo(...at(radius * .88, width * .8), ...at(radius * .63, width), ...at(radius * .33));
+      cell.closePath();
+      const colour = clear ? CLEAR[(i + row) % 3] : (i + row) % 3 ? secondary[i % 3] : primary[(i + 1) % 3];
+      piece(cell, colour, .72);
+      const facet = new Path2D();
+      facet.moveTo(...at(radius * .48));
+      facet.quadraticCurveTo(...at(radius * .79, -width * .48), ...at(radius * .94));
+      facet.quadraticCurveTo(...at(radius * .82, width * .30), ...at(radius * .48));
+      facet.closePath();
+      piece(facet, (i + row) % 4 === 0 ? PALE : (i + row) % 3 === 0 ? AMBER : primary[i % 3], .48);
+      for (let mark = 0; mark < 3; mark++) {
+        const r = radius * (.59 + mark * .075);
+        engraving(pathFrom([at(r, -width * .2), at(r + .8, width * .16)]), .42, .55);
+      }
+    }
   }
 
   function satellites(x, y, radius, count, phase = 0) {
@@ -179,11 +243,16 @@ function drawPanel(ctx, mask, family, variant) {
   }
 
   function diaper(x, y, outline, row) {
-    // Subdivide the broad medallion fields into curved wedges. The small
-    // chevrons are grisaille painted on a pane, not additional lead joints.
-    for (const drawing of [ctx, mask]) { drawing.save(); drawing.clip(outline); }
+    // Curved, pointed cuts fit into each lobe. The small silver/ochre cuts
+    // and fired hatching give the medallions the density seen in the chapel
+    // photographs without introducing figures or literal foliage.
+    for (const drawing of [ctx, mask]) {
+      drawing.save();
+      drawing.clip(outline);
+    }
     for (let i = 0; i < 8; i++) {
-      const a = i * Math.PI / 4, at = (r, offset) => [x + Math.cos(a + offset) * r, y + Math.sin(a + offset) * r];
+      const a = i * Math.PI / 4;
+      const at = (r, offset = 0) => [x + Math.cos(a + offset) * r, y + Math.sin(a + offset) * r];
       const path = new Path2D();
       path.moveTo(...at(23, -.39));
       path.quadraticCurveTo(...at(32, -.44), ...at(41, -.39));
@@ -191,8 +260,57 @@ function drawPanel(ctx, mask, family, variant) {
       path.quadraticCurveTo(...at(32, .44), ...at(23, .39));
       path.closePath();
       const colour = clear ? CLEAR[(i + row) % 3] : i % 3 ? secondary[(i + row) % 3] : primary[(i + variant) % 3];
-      piece(path, colour, .95);
-      for (const radius of [28, 33, 37]) engraving(pathFrom([at(radius, -.24), at(radius + 1.6, 0), at(radius, .24)]), .6);
+      piece(path, colour, .75);
+      const inner = new Path2D();
+      inner.moveTo(...at(25));
+      inner.bezierCurveTo(...at(30, -.24), ...at(38, -.20), ...at(40));
+      inner.bezierCurveTo(...at(35, .16), ...at(29, .18), ...at(25));
+      inner.closePath();
+      piece(inner, clear ? CLEAR[(i + 1) % 3] : i % 4 === 0 ? PALE : i % 3 === 0 ? AMBER : primary[(i + 1) % 3], .65);
+      for (let hatch = 0; hatch < 4; hatch++) {
+        const radius = 28 + hatch * 2.2;
+        engraving(pathFrom([at(radius, -.08), at(radius + 1.5, .07)]), .42, .62);
+      }
+      const arc = new Path2D();
+      arc.moveTo(...at(26, -.29));
+      arc.quadraticCurveTo(...at(34, -.34), ...at(39, -.25));
+      engraving(arc, .65, .6);
+      if ((i + row) % 2 === 0) piece(regularPolygon(...at(35, .29), 1.7, 4), clear ? AMBER : PALE, .45);
+    }
+    for (const drawing of [ctx, mask]) drawing.restore();
+  }
+
+  function rimCuts(outline, inner, x, y, radius, count, phase) {
+    const band = new Path2D(outline);
+    band.addPath(inner);
+    for (const drawing of [ctx, mask]) {
+      drawing.save();
+      drawing.clip(band, 'evenodd');
+    }
+    for (let i = 0; i < count; i++) {
+      const angle = phase + i * Math.PI * 2 / count;
+      const at = r => [x + Math.cos(angle) * r, y + Math.sin(angle) * r];
+      piece(pathFrom([at(0), at(radius * 1.2)]), null, .6 + .12 * Math.sin(i * 2.3));
+    }
+    for (const drawing of [ctx, mask]) drawing.restore();
+  }
+
+  function lensMosaic(x, y, row) {
+    for (const drawing of [ctx, mask]) {
+      drawing.save();
+      drawing.clip(lens(x, y, 23, 43));
+    }
+    for (let j = -3; j <= 3; j++) {
+      for (let i = -2; i <= 2; i++) {
+        const px = x + i * 10 + (j % 2) * 5, py = y + j * 13;
+        const phase = (i + j * 3 + row + 20) % 7;
+        const colour = phase === 0 ? secondary[1] : phase === 1 ? primary[2] : secondary[phase % 3];
+        piece(polygon([[px, py - 13], [px + 5, py], [px, py + 13], [px - 5, py]]), colour, .55);
+        const arc = new Path2D();
+        arc.moveTo(px - 2, py + 6);
+        arc.quadraticCurveTo(px - 4, py - 3, px + 2, py - 5);
+        engraving(arc, .45, .57);
+      }
     }
     for (const drawing of [ctx, mask]) drawing.restore();
   }
@@ -205,7 +323,9 @@ function drawPanel(ctx, mask, family, variant) {
       piece(lens(60, y, 42, 66), secondary[(row + variant) % 3], 2.1);
       piece(lens(60, y, 36, 58), row % 2 ? AMBER : PALE, 1.1);
       piece(lens(60, y, 33, 55), primary[(row + variant) % 3], 1.1);
-      piece(lens(60, y, 23, 43), secondary[(row + 1) % 3], 1.5);
+      piece(lens(60, y, 23, 43), secondary[(row + 1) % 3], 1.2);
+      lensMosaic(60, y, row);
+      rimCuts(lens(60, y, 36, 58), lens(60, y, 33, 55), 60, y, 66, 24, row * .13);
       for (const side of [-1, 1]) {
         const seam = new Path2D();
         seam.moveTo(60, y - 40);
@@ -248,16 +368,18 @@ function drawPanel(ctx, mask, family, variant) {
         drawing.translate(-60, -y);
       }
       const outline = (r) => variant ? regularPolygon(60, y, r, 8, Math.PI / 8) : quatrefoil(60, y, r);
-      piece(outline(radius), PALE, 2.1);
+      piece(outline(radius), PALE, 1.7);
       piece(outline(radius - 2.7), AMBER, .9);
-      piece(outline(radius - 5), clear ? CLEAR[(row + variant) % 3] : secondary[(row + variant) % 3], 1.2);
+      piece(outline(radius - 5), clear ? CLEAR[(row + variant) % 3] : secondary[(row + variant) % 3], 1.05);
+      rimCuts(outline(radius), outline(radius - 5), 60, y, radius, variant ? 24 : 32, row * .08);
       diaper(60, y, outline(radius - 5.8), row);
       // Divide the large medallions into curved and angular panes. A dark
       // inner ring gives the central star a smaller, brighter focal point.
-      piece(regularPolygon(60, y, 24, 8, Math.PI / 8), clear ? PALE : primary[(row + 1) % 3], 1.4);
-      satellites(60, y, 31, clear ? 4 : 8, Math.PI / 8);
+      piece(regularPolygon(60, y, 27, 8, Math.PI / 8), clear ? PALE : primary[(row + 1) % 3], 1.15);
       const points = variant ? [4, 8, 6][row] : [8, 6][row];
-      const starRadius = (clear ? 17 : 20) * (row === 1 ? .86 : 1);
+      compass(60, y, 26, points === 6 ? 12 : 8, row);
+      satellites(60, y, 33, 4, row % 2 ? Math.PI / 4 : 0);
+      const starRadius = (clear ? 12 : 13.5) * (row === 1 ? .92 : 1);
       star(60, y, starRadius, points, row * Math.PI / 12);
       if (family === 2) {
         for (let k = 0; k < 8; k++) {
@@ -292,7 +414,9 @@ function drawPanel(ctx, mask, family, variant) {
         const bx = side < 0 ? 14.5 : WIDTH - 14.5;
         const colours = family === 2 ? [RUBY[1], AMBER, VIOLET[0], PALE] : [RUBY[1], EMERALD, AMBER, PALE];
         const centre = y + Math.sin(segment * 2.17 + variant) * .65;
-        piece(lens(bx, centre, 4.2, 9), colours[(segment * 3 + variant) % 4], 1);
+        piece(lens(bx, centre, 4.2, 9), colours[(segment * 3 + variant) % 4], .85);
+        const corner = side < 0 ? bx + 3.8 : bx - 3.8;
+        piece(polygon([[corner, centre + 6], [corner + side * 3, centre + 9], [corner, centre + 12]]), secondary[segment % 3], .6);
         piece(polygon([[bx, centre - 5.7], [bx + 2.4, centre], [bx, centre + 5.7], [bx - 2.4, centre]]), family === 2 ? primary[0] : PALE, .7);
         engraving(pathFrom([[bx, centre - 4], [bx, centre + 4]]), .65);
       }
@@ -347,7 +471,9 @@ export function finishPanelPixels(rgba, coverage, width) {
     const fx = u - gx, fy = v - gy, sx = fx * fx * (3 - 2 * fx), sy = fy * fy * (3 - 2 * fy);
     const a = hash(gx, gy), b = hash(gx + 1, gy), c = hash(gx, gy + 1), d = hash(gx + 1, gy + 1);
     const cloud = (a + (b - a) * sx) * (1 - sy) + (c + (d - c) * sx) * sy;
-    const seed = hash(x, y), factor = Math.sqrt(.86 + .22 * cloud + .08 * (seed - .5)) * (seed < .018 ? .82 : 1);
+    const seed = hash(x, y);
+    const fire = Math.max(.92, Math.min(1.055, Math.sqrt(.78 + .38 * cloud + .06 * (seed - .5))));
+    const factor = fire * (seed < .018 ? .82 : 1);
     for (let channel = 0; channel < 3; channel++) rgba[i + channel] = Math.min(255, Math.round(rgba[i + channel] * factor));
   }
   return rgba;

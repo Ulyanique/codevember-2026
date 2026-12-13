@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildCathedral, derived, M, NAVE, GLASS, NAVE_CHAPELS } from '../cathedral.js';
+import { APSE_LIGHTS, CHOIR_LIGHTS } from '../choir-tracery.js';
 import { MeshBuilder } from '../geometry.js';
 import { DoubleSide, Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three/webgpu';
 
@@ -150,6 +151,10 @@ test('shaft and vault masonry tags survive geometry batching', () => {
 });
 
 
+test('all stone batches fit 16-bit indices, including the crossing and apse', () => {
+  assert.ok(cathedral.stone.every(g => g.index.array instanceof Uint16Array));
+});
+
 test('stone batches carry the rib lengths and carved relief coordinates in their masonry tags', () => {
   let longest = 0, repeats = 0, height = 0;
   for (const geometry of cathedral.stone) {
@@ -202,13 +207,80 @@ test('window geometry and metadata agree on each architectural glass family', ()
   assert.equal(choir.length, 8);
   assert.ok(choir.every(w => w.style[0] === GLASS.CHOIR && w.style[1] === 6));
   const axial = windows.filter(w => w.style[0] === GLASS.AXIAL && w.origin[2] > derived.choirEnd);
-  assert.equal(axial.length, 1);
-  assert.ok(Math.abs(axial[0].origin[0]) < 1e-5 && axial[0].tag[3] === NAVE.clerestorySill);
+  assert.equal(axial.length, 2);
+  assert.ok(axial.every(w => Math.abs(w.origin[0]) < 1e-5 && w.style[1] === 4));
+  assert.deepEqual(axial.map(w => w.tag[3]).sort((a, b) => a - b), [NAVE.triforiumSill, NAVE.clerestorySill]);
   const naveChapels = windows.filter(w => Math.abs(Math.abs(w.origin[0]) - (3 * M + .12)) < 1e-4 && w.origin[2] < -M);
   assert.equal(naveChapels.length, 11);
   assert.ok(naveChapels.every(w => w.style[0] === GLASS.NAVE_CHAPEL && w.style[1] === 4));
 });
 
+test('the four- and six-light choir windows remain pierced through the stone and vault ribs', () => {
+  const material = new MeshBasicMaterial({ side: DoubleSide });
+  const glass = new Mesh(cathedral.glass, material);
+  const ray = new Raycaster();
+  const panes = cathedral.glass.userData.windows.filter(w =>
+    w.origin[2] > 2 * M && w.tag[3] >= NAVE.triforiumSill &&
+    (w.origin[2] > derived.choirEnd || w.w[2] === 0) &&
+    (w.style[0] === GLASS.CHOIR || w.style[0] === GLASS.AXIAL));
+  assert.equal(panes.length, 2 * NAVE.apseSides + 6 * NAVE.choirBays);
+  const curved = panes.filter(w => w.origin[2] > derived.choirEnd);
+  assert.equal(curved.length, 2 * NAVE.apseSides);
+  const scene = [...cathedral.stone.map(g => new Mesh(g, material)), glass];
+  // Look outwards through the completed meshes. Start inside the wall
+  // ribs so a formeret masking the top of the glass fails this test.
+  for (const w of panes) {
+    const apse = w.origin[2] > derived.choirEnd;
+    const high = w.tag[3] === NAVE.clerestorySill;
+    const design = apse ? APSE_LIGHTS : CHOIR_LIGHTS;
+    const level = high ? design.upper : design.gallery;
+    const { count, spacing, foil, radius, wheel, wheelRadius } = level;
+    const corner = !high && !apse && w.origin[2] < 2.5 * M;
+    const lights = corner ? 2 : count;
+    assert.equal(w.style[1], lights);
+    assert.equal(w.style[2], spacing);
+    const dir = new Vector3(...w.w);
+    const at = (offset, height, clear) => {
+      const origin = new Vector3(...w.origin).addScaledVector(dir, -3.2)
+        .addScaledVector(new Vector3(...w.u), offset);
+      origin.y = w.tag[3] + height;
+      ray.set(origin, dir);
+      ray.far = 3.21;
+      const hit = ray.intersectObjects(scene, false)[0];
+      assert.ok(hit && (hit.object === glass) === clear,
+        `Expected ${clear ? 'glass' : 'stone'} in bay ${w.origin} at ${offset}, ${origin.y}`);
+      if (clear) assert.ok(Math.abs(hit.distance - 3.2) < 1e-4, 'An adjacent pane crosses the opening');
+    };
+    for (let i = 0; i < lights; i++) {
+      const x = (i - (lights - 1) / 2) * spacing;
+      at(x, 1, true);
+      at(x, w.style[3] - w.tag[3] + level.rise * .68, true);
+      if (i) at(x - spacing / 2, 1, false);
+    }
+    // The return pane is centred on the two exposed lights. The
+    // trefoil above still spans all three arches of the front screen.
+    const centres = count === 3 ? [corner ? -.5 : 0] : [-count * spacing / 4, count * spacing / 4];
+    for (const c of centres) {
+      for (let j = 0; j < 3; j++) {
+        const a = Math.PI / 2 + j * 2 * Math.PI / 3;
+        at(c + Math.cos(a) * radius * .53, foil + Math.sin(a) * radius * .53, true);
+      }
+    }
+    if (high) {
+      at(0, wheel, true);
+      if (apse) {
+        at(0, level.crown + .08, true);
+        for (const side of [-1, 1]) at(side * .866, 8.24, true);
+      }
+      for (let j = 0; j < 12; j++) {
+        const a = j * Math.PI / 6, x = Math.cos(a) * wheelRadius, y = Math.sin(a) * wheelRadius;
+        at(x * .84, wheel + y * .84, apse || j % 2 === 0);
+        if (apse) at(x * .57, wheel + y * .57, j % 2 === 0);
+      }
+    }
+  }
+  material.dispose();
+});
 
 test('chapel roofs and glazing seal the rooms while each aisle mouth stays open', () => {
   const material = new MeshBasicMaterial({ side: DoubleSide });

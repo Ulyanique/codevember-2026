@@ -2,6 +2,7 @@ import { Float32BufferAttribute } from 'three/webgpu';
 import { arch, lancet, circle } from './arch.js';
 import { MeshBuilder, profile, archPath, linePath, circlePath } from './geometry.js';
 import { arcSegments, tolerance } from './detail.js';
+import { APSE_LIGHTS, CHOIR_LIGHTS, choirTracery } from './choir-tracery.js';
 import { buildChoirDetails } from './choir.js';
 
 // Notre-Dame d'Amiens (1220–1288), the largest of the French High Gothic
@@ -115,6 +116,7 @@ const aisleArch = ribSection([[-.09, -.165], [.16, -.165], [.205, -.13], [.239, 
 const diagonalRib = ribSection([[-.1, -.165], [.12, -.165], [.168, -.12], [.215, -.164], [.25, -.068], [.341, 0]]);
 const ambulatoryArch = ribSection([[-.1, -.29], [.16, -.29], [.218, -.237], [.287, -.29], [.35, -.236], [.373, -.116], [.47, -.107], [.54, 0]]);
 const wallRib = ribSection([[-.09, -.14], [.08, -.14], [.165, -.088], [.233, -.101], [.29, 0]]);
+const apseRib = ribSection([[-.1, -.13], [.047, -.13], [.096, -.075], [.15, -.09], [.193, 0]]);
 const highRib = ribSection([[-.12, -.17], [.05, -.17], [.22, -.11], [.30, -.13], [.36, -.06], [.42, 0]]);
 const tierceronProfile = profile([[-.08, -.1], [.1, -.1], [.2, -.07], [.26, 0], [.2, .07], [.1, .1], [-.08, .1]]);
 // Arch mouldings: x runs away from the opening across the wall face, y out
@@ -482,14 +484,17 @@ function aislePier(b, x, z) {
     return { x: x + Math.cos(t) * d, z: z + Math.sin(t) * d, r };
   });
   footing(b, [[x, z, core + baseReach(core)], ...shafts.map(s => [s.x, s.z, s.r + baseReach(s.r)])], .45, .6);
+  const coreStart = b.index.length, attached = [];
   const enclosure = [];
   shaft(b, x, z, core, .6, NAVE.aisleSpring, { seg: 24, envelope: enclosure });
   for (const s of shafts) {
     const t = Math.atan2(s.z - z, s.x - x);
-    const first = b.index.length;
-    shaft(b, s.x, s.z, s.r, .6, NAVE.aisleSpring, { seg: s.r > .15 ? 12 : 8, a0: t - 2.2, a1: t + 2.2 });
+    const first = b.index.length, attachment = [];
+    attached.push({ x: s.x, z: s.z, profiles: attachment, bottom: .6, top: NAVE.aisleSpring });
+    shaft(b, s.x, s.z, s.r, .6, NAVE.aisleSpring, { seg: s.r > .15 ? 12 : 8, a0: t - 2.2, a1: t + 2.2, envelope: attachment });
     omitEnclosedFaces(b, first, [{ x, z, profiles: enclosure, bottom: .6, top: NAVE.aisleSpring }]);
   }
+  omitEnclosedFaces(b, coreStart, attached);
 }
 
 // Durand's crossing section has a stepped core with sixteen shafts:
@@ -541,18 +546,22 @@ function respond(b, x, z, dir, top, { face = .1, arc = Math.PI, footingOnly = fa
   const perp = [-dir[1], dir[0]], cx = x + dir[0] * face, cz = z + dir[1] * face, t = Math.atan2(dir[1], dir[0]);
   b.prism([[-.8, -.05], [.8, -.05], [.7, .75], [-.7, .75]].map(([p, d]) => [cx + perp[0] * p + dir[0] * d, cz + perp[1] * p + dir[1] * d]), 0, .45);
   if (footingOnly) return; // Remaining shafts are enclosed by the chapel divider.
+  const coreStart = b.index.length, attached = [];
   const envelope = [];
   shaft(b, cx, cz, .42, .45, top, { seg: 20, a0: t - arc, a1: t + arc, envelope });
   for (const o of [-.42, 0, .42]) {
     const dd = o ? .3 : .45;
-    const first = b.index.length;
-    shaft(b, cx + dir[0] * dd + perp[0] * o, cz + dir[1] * dd + perp[1] * o, o ? .12 : .17, .45, top, { seg: 12 });
+    const first = b.index.length, attachment = [];
+    const sx = cx + dir[0] * dd + perp[0] * o, sz = cz + dir[1] * dd + perp[1] * o;
+    attached.push({ x: sx, z: sz, profiles: attachment, bottom: .45, top });
+    shaft(b, sx, sz, o ? .12 : .17, .45, top, { seg: 12, envelope: attachment });
     // Former nave-aisle responds now stand in open chapel mouths; their
     // cut backs have no wall closure. Keep their overlapping faces intact.
     if (!(Math.abs(Math.abs(x) - 2 * M) < 1e-5 && z <= -M) && (!o || arc >= Math.PI / 2)) {
       omitEnclosedFaces(b, first, [{ x: cx, z: cz, profiles: envelope, bottom: .45, top }]);
     }
   }
+  omitEnclosedFaces(b, coreStart, attached);
 }
 
 // Seat the crossing ribs on their own capitals rather than on the pier
@@ -694,7 +703,7 @@ function vault(b, { corners, boss, ys, crown, sides, noRib = [], fine = false, w
     if (side.rib) {
       const mid = lerp2(A, B, .5), H = [(B[0] - A[0]) / (2 * half), 0, (B[1] - A[1]) / (2 * half)];
       const path = archPath(boundary, [mid[0], ys, mid[1]], H, arcSegments(boundary.rho, boundary.angle, ys, 14, 3));
-      const section = ys === NAVE.vaultSpring ? highRib : side.rib === 'wall' ? wallRib
+      const section = side.rib === 'apse' ? apseRib : ys === NAVE.vaultSpring ? highRib : side.rib === 'wall' ? wallRib
         : side.rib === 'ambulatory' ? ambulatoryArch : aisleArch;
       crossingRib(b, path, section, side.rib);
     }
@@ -817,7 +826,7 @@ function mould(b, a, F, ac, ys, w, toViewer, prof, offset = 0, n = 14) {
 }
 // Tracery bars in the plane of a wall.
 // `n` is the count up close (per half for an arch, round for a ring).
-const bar = (b, F, path, width) => b.sweep(path.map(f => ({ ...f, B: F.W3 })), barProfile(width, Math.min(...path.map(f => f.p[1]))));
+const bar = (b, F, path, width, omit) => b.sweep(path.map(f => ({ ...f, B: F.W3 })), barProfile(width, Math.min(...path.map(f => f.p[1]))), omit);
 const archBar = (b, F, a, ac, ys, w, width, n = 12) => bar(b, F, archPath(a, F.at(ac, ys, w), F.U3, arcSegments(a.rho, a.angle, ys, n, 2)), width);
 const lineBar = (b, F, a, y0, y1, w, width) => b.sweep(linePath(F.at(a, y0, w), F.at(a, y1, w), F.U3, F.W3), barProfile(width, y0));
 // Tiny high oculi follow the same angular tolerance as their mouldings;
@@ -840,7 +849,9 @@ function foilBar(b, F, ac, cy, w, r, width, lobes = 3, phase = Math.PI / 2) {
     }
   }
   path.push(path[0]);
-  bar(b, F, path, width);
+  // At the join the frames are opposite, at the same point. Sweeping
+  // both halves of the symmetric profile draws the cusp face twice.
+  bar(b, F, path, width, (k, q) => k % (count + 1) === count && q.x >= 0);
 }
 const trefoilBar = (b, F, ac, cy, w, r, width) => foilBar(b, F, ac, cy, w, r, width);
 
@@ -979,35 +990,79 @@ function rose(b, F, cy, w, r, family) {
 
 // The nave has a full-height shaft between its two arcades, flanked
 // by shorter rolls at the springing. In the apse the jambs carry the
-// outer ends of the two-light arcade. Only turn the half facing the room.
-function triforiumRespond(b, F, u, main, fullHeight) {
-  const n = NAVE, p = F.at(u, 0, main), r = fullHeight ? .115 : .076;
+// outer ends of the pairs. Only turn the half facing the room.
+function triforiumRespond(b, F, u, main, fullHeight, paired = false) {
+  const n = NAVE, p = F.at(u, 0, main), r = (fullHeight ? .115 : .076) * (paired ? .84 : 1);
+  const top = paired ? n.triforiumSill + APSE_LIGHTS.gallery.head : n.triforiumSpring - .55;
   const facing = Math.atan2(-F.W[1], -F.W[0]), start = facing - Math.PI / 2, end = start + Math.PI;
   const lathe = section => b.lathe(section, p[0], p[2], fullHeight ? 5 : 4, start, end);
-  const bottom = n.triforiumSill, top = n.triforiumSpring - .55;
+  const bottom = n.triforiumSill;
   const old = b.tag;
   b.tag = [1, 0, 0, 0];
   b.painted(4, () => lathe([[1.44 * r, bottom], [1.44 * r, bottom + .105], [r, bottom + .15]]));
   lathe([[r, bottom + .15], [r, top - .25]]);
   b.tag = [1, 2, top - .25, 5];
   b.painted(3, () => lathe([[r, top - .25], [1.15 * r, top - .136], [1.48 * r, top - .046]]));
-  b.painted(4, () => lathe([[1.48 * r, top - .046], [1.54 * r, top], [r, top]]));
+  b.painted(4, () => lathe([[1.48 * r, top - .046], [1.54 * r, top], [paired && !fullHeight ? 0 : r, top]]));
   // Return the short shafts to the spring of the large outer arch.
   // The central stem continues through to the clerestory string course.
   if (fullHeight) {
     lathe([[r, top], [r, n.clerestorySill - .26], [r + .045, n.clerestorySill - .2], [r + .045, n.clerestorySill]]);
-  } else {
+  } else if (!paired) {
     lathe([[r, top], [r, n.triforiumSpring + .024]]);
   }
   b.tag = old;
+}
+
+// Durand and the Columbia hemicycle photographs show paired lights
+// with gables over the triforium. The rear glazing stands clear of the lower
+// arcade, while the clerestory glass sits directly behind its tracery.
+function apseWindows(b, glass, F, holes, window, main, axial) {
+  const { gallery, upper, half } = APSE_LIGHTS;
+  const n = NAVE, low = n.triforiumSill, high = n.clerestorySill;
+  const step = half / 2, family = axial ? GLASS.AXIAL : GLASS.CHOIR;
+  choirTracery(b, F, holes[0], low, main + .016, .187, gallery);
+  choirTracery(b, F, holes[1], high, -.178, .198, upper);
+  glazing(glass, F, 0, .47, half, low, 24.9, .55, 12, [family, 4, step, low + gallery.head]);
+  glazing(glass, F, 0, .02, half, high, window.spring, window.rise, 22, [family, 4, step, high + upper.head]);
+
+  const front = scale(F.W3, -1);
+  mould(b, arch(half, window.rise), F, 0, window.spring, main, front, rollProfile, .02);
+  ringBar(b, F, 0, high + upper.wheel, -.21, upper.wheelRadius + .061, .045, 40);
+  // The centre shaft continues between the two gables to the main
+  // mullion. Four short shafts terminate under the small arch orders.
+  for (let i = -2; i <= 2; i++) {
+    triforiumRespond(b, F, i * step, main + .005, i === 0, true);
+  }
+  for (const s of [-1, 1]) {
+    const c = s * step;
+    lineBar(b, F, s * half, low + gallery.head, low + 3.35, main + .056, .047);
+    archBar(b, F, arch(step, 1.03), c, low + 3.01, main + .051, .045, 8);
+    archBar(b, F, arch(step, 1.04), c, high + 7.32, -.153, .042, 8);
+    for (const dir of [-1, 1]) {
+      archBar(b, F, arch(step / 2, gallery.rise + .062), c + dir * step / 2,
+        low + gallery.head, main + .083, .035, 7);
+      const y0 = low + 3.33, y1 = low + 4.27;
+      const normal = unit([dir * F.U3[0] * (y1 - y0), step, dir * F.U3[2] * (y1 - y0)]);
+      const A = F.at(c + dir * step, y0, main - .015), B = F.at(c, y1, main - .015);
+      b.sweep(linePath(A, B, normal, F.W3), barProfile(.045, y0));
+      // Small projecting crockets step up each gable. Their stems start
+      // inside the sloping stone, with the tips turning back to the ridge.
+      for (let j = 1; j <= 4; j++) {
+        const t = j / 5, y = y0 + t * (y1 - y0);
+        const [x, , z] = F.at(c + dir * (step * (1 - t) + .054), y, main - .115);
+        b.painted(4, () => b.lathe([[0, y - .055], [.055, y + .038], [0, y + .117]], x, z, 5));
+      }
+    }
+  }
 }
 
 // The three-storey elevation between two piers (a bay of a main vessel), in
 // the frame of the wall's centre line, W towards the aisle: arcade, foliage
 // frieze, triforium, clerestory; mouldings, tracery, glass, and the passage
 // behind the triforium. Full bays (7.3 m) get the Amiens design; the narrow
-// bays of the apse one triforium unit and a two-light window.
-function elevation(b, glass, F, L, { glazedTriforium = false, gabledTriforium = false, axialGlass = false } = {}) {
+// bays of the apse have two pairs in both storeys.
+function elevation(b, glass, F, L, { glazedTriforium = false, gabledTriforium = false, axialGlass = false, crossingEnd = 0 } = {}) {
   const n = NAVE, hb = L / 2, wide = L > 5;
   const top = n.vaultSpring + 11.6;
   const arcade = arch(hb - (wide ? n.pier + .17 : .62), wide ? n.arcadeRise : 3.8);
@@ -1019,9 +1074,11 @@ function elevation(b, glass, F, L, { glazedTriforium = false, gabledTriforium = 
   arcade.points(an).forEach((p, k) => { if (k !== an) outline.push([p.x, n.arcadeSpring + p.y]); });
   outline.push([hb, n.arcadeSpring], [hb, n.frieze], [-hb, n.frieze]);
   b.slab(outline, [], F.at(0, 0), F.U3, [0, 1, 0], F.W3, n.wall);
-  const units = wide ? [-1.75, 1.75] : [0], unitHalf = wide ? 1.5 : 1.0;
-  const holes = units.map(c => opening(c, unitHalf, n.triforiumSill, n.triforiumSpring, n.triforiumRise, 12));
-  const window = wide ? { half: 2.75, spring: n.clerestorySpring, rise: n.clerestoryRise } : { half: 1.05, spring: 35.2, rise: 3.2 };
+  const units = [-1.75, 1.75], unitHalf = 1.5;
+  const window = wide ? { half: 2.75, spring: n.clerestorySpring, rise: n.clerestoryRise }
+    : { half: APSE_LIGHTS.half, spring: 34.22, rise: 2.48 };
+  const holes = wide ? units.map(c => opening(c, unitHalf, n.triforiumSill, n.triforiumSpring, n.triforiumRise, 12))
+    : [opening(0, window.half, n.triforiumSill, 24.9, .55, 12)];
   holes.push(opening(0, window.half, n.clerestorySill, window.spring, window.rise, 22));
   b.slab([[-hb, n.frieze], [hb, n.frieze], [hb, top], [-hb, top]], holes, F.at(0, 0), F.U3, [0, 1, 0], F.W3, n.wall);
   const main = -n.wall / 2, aisle = n.wall / 2, toMain = scale(F.W3, -1);
@@ -1037,11 +1094,16 @@ function elevation(b, glass, F, L, { glazedTriforium = false, gabledTriforium = 
   b.tag = previous;
   b.sweep(linePath(F.at(-hb, n.clerestorySill - .05, main), F.at(hb, n.clerestorySill - .05, main), toMain, [0, 1, 0]), stringCourse);
 
+  if (!wide) {
+    apseWindows(b, glass, F, holes, window, main, axialGlass);
+    return;
+  }
+
   // Triforium: each unit three trefoiled arches on colonnettes under its
   // arch, a pierced trefoil in the head; a colonnette rises from the middle
   // of the bay to the clerestory mullion.
   const tw = main + .12;
-  for (const c of units) {
+  for (const [i, c] of units.entries()) {
     mould(b, arch(unitHalf, n.triforiumRise), F, c, n.triforiumSpring, main, toMain, rollProfile, .02, 12);
     // Renaud de Cormont's choir has pointed gables over the triforium,
     // unlike the plain arch hoods of the nave and transept. Two straight
@@ -1051,12 +1113,12 @@ function elevation(b, glass, F, L, { glazedTriforium = false, gabledTriforium = 
       const normal = unit([s * F.U3[0] * (y1 - y0), width, s * F.U3[2] * (y1 - y0)]);
       b.sweep(linePath(F.at(c + s * width, y0, main - .08), F.at(c, y1, main - .08), normal, F.W3), barProfile(.065, y0));
     }
-    const lights = wide ? [-1, 0, 1] : [-.5, .5];
+    if (gabledTriforium) choirTracery(b, F, holes[i], n.triforiumSill, tw, .21, CHOIR_LIGHTS.gallery, c);
+    const lights = [-1, 0, 1];
     for (const l of lights) {
-      if (gabledTriforium) cuspedArchBar(b, F, c + l, n.triforiumSpring - .55, tw, .45, .7, .05);
       // A second order wraps the cusps and carries the lower lobes
       // of the open trefoil between adjacent arch heads.
-      if (!gabledTriforium || wide) archBar(b, F, arch(.45, glazedTriforium ? .805 : .7),
+      archBar(b, F, arch(.45, glazedTriforium ? .805 : .7),
         c + l, n.triforiumSpring - .55, tw - (gabledTriforium ? .049 : 0), .056, 8);
     }
     for (let k = 0; k < lights.length - 1; k++) {
@@ -1072,61 +1134,83 @@ function elevation(b, glass, F, L, { glazedTriforium = false, gabledTriforium = 
       const lower = lights.flatMap(l => arch(.45, .7).points(3)
         .filter((_, i) => i !== 3).map(p => [c + l + p.x, n.triforiumSpring - .55 + p.y]));
       const outline = [...upper, ...lower.reverse()];
-      b.slab(outline, [foilOpening(c, n.triforiumSpring + .85, wide ? .7 : .6, .035)],
+      b.slab(outline, [foilOpening(c, n.triforiumSpring + .85, .7, .035)],
         F.at(0, 0, tw + .1), F.U3, [0, 1, 0], F.W3, .26);
     }
-    if (glazedTriforium) {
+    if (glazedTriforium && !gabledTriforium) {
       // In the glazed bays there is no solid spandrel to carry a small
       // trefoil. Bed its lower two lobes directly on the arcade below.
-      trefoilBar(b, F, c, n.triforiumSpring + (wide ? .68 : .745), tw - .023, wide ? 1.112 : .898, .068);
-    } else {
-      trefoilBar(b, F, c, n.triforiumSpring + .85, tw, wide ? .7 : .6, .05);
+      trefoilBar(b, F, c, n.triforiumSpring + .68, tw - .023, 1.112, .068);
+    } else if (!glazedTriforium) {
+      trefoilBar(b, F, c, n.triforiumSpring + .85, tw, .7, .05);
     }
   }
-  if (wide) triforiumRespond(b, F, 0, main, true);
-  for (const s of [-1, 1]) triforiumRespond(b, F, s * (wide ? .214 : unitHalf), main, false);
+  triforiumRespond(b, F, 0, main, true);
+  for (const s of [-1, 1]) triforiumRespond(b, F, s * .214, main, false);
   // Behind the triforium: the passage floor, the back wall (glazed in the
   // choir and transept) and the masonry over the passage.
   b.slab([[-hb, -.55], [hb, -.55], [hb, .55], [-hb, .55]], [], F.at(0, n.triforiumSill - .25, aisle + .55), F.U3, F.W3, [0, 1, 0], .5);
-  const backHoles = glazedTriforium ? units.map(c => opening(c, unitHalf - .15, n.triforiumSill + .2, n.triforiumSpring, n.triforiumRise - .2, 12)) : [];
-  b.slab([[-hb, n.triforiumSill - .5], [hb, n.triforiumSill - .5], [hb, n.clerestorySill], [-hb, n.clerestorySill]], backHoles, F.at(0, 0, aisle + 1.35), F.U3, [0, 1, 0], F.W3, .5);
-  if (glazedTriforium) for (const c of units) glazing(glass, F, c, aisle + 1.2, unitHalf - .15, n.triforiumSill + .2, n.triforiumSpring, n.triforiumRise - .2, 12, [GLASS.CHOIR, wide ? 3 : 2, 1, n.triforiumSpring - .55]);
+  // At the east crossing piers the two gallery backs turn a right
+  // angle. Return them ahead of the corner and narrow the last window
+  // to the two lights clear of the pier. A full third light here would
+  // pass through the other wall and close its middle opening.
+  const bottom = n.triforiumSill - .5, sill = n.triforiumSill + .2;
+  const back = (a, z, w, thickness, openings) => {
+    const outline = [[a, bottom], [z, bottom], [z, n.clerestorySill], [a, n.clerestorySill]];
+    b.slab(outline, openings, F.at(0, 0, w), F.U3, [0, 1, 0], F.W3, thickness);
+  };
+  const backPane = (centre, w) => {
+    const corner = Math.sign(centre) === crossingEnd;
+    const c = corner ? centre - crossingEnd * .5 : centre;
+    const half = corner ? .95 : unitHalf - .15, lights = corner ? 2 : 3;
+    const spring = corner ? 24.65 : n.triforiumSpring, rise = corner ? .8 : n.triforiumRise - .2;
+    glazing(glass, F, c, w, half, sill, spring, rise, 12, [GLASS.CHOIR, lights, 1, n.triforiumSpring - .55]);
+    return opening(c, half, sill, spring, rise, 12);
+  };
+  if (crossingEnd) {
+    const end = crossingEnd * (hb - 1.03);
+    back(Math.min(0, end), Math.max(0, end), 1.18, .30, [backPane(1.75 * crossingEnd, 1.18)]);
+    back(-.11, .11, 1.54, .42, []);
+    const far = -hb * crossingEnd;
+    back(Math.min(0, far), Math.max(0, far), aisle + 1.35, .5, [backPane(-1.75 * crossingEnd, aisle + 1.2)]);
+  } else {
+    back(-hb, hb, aisle + 1.35, .5, glazedTriforium ? units.map(c => backPane(c, aisle + 1.2)) : []);
+  }
   const over = n.triforiumSpring + n.triforiumRise + .1;
   b.slab([[-hb, over], [hb, over], [hb, n.clerestorySill], [-hb, n.clerestorySill]], [], F.at(0, 0, aisle + .55), F.U3, [0, 1, 0], F.W3, 1.1);
 
   // Durand's nave: four lights, quatrefoils and an eight-lobed oculus.
   // The choir: two groups of three cusped lights, trefoils and six lobes.
   mould(b, arch(window.half, window.rise), F, 0, window.spring, main, toMain, rollProfile, .02);
-  const lightCount = wide ? (gabledTriforium ? 6 : 4) : 2, spacing = 2 * window.half / lightCount;
-  if (wide) {
+  const lightCount = gabledTriforium ? 6 : 4, spacing = 2 * window.half / lightCount;
+  if (gabledTriforium) {
+    const level = CHOIR_LIGHTS.upper;
+    choirTracery(b, F, holes.at(-1), n.clerestorySill, -.184, .204, level);
+    ringBar(b, F, 0, n.clerestorySill + level.wheel, -.123, 1.378, .085, 40);
+    for (let i = -2; i <= 2; i++) {
+      lineBar(b, F, i * spacing, n.clerestorySill, window.spring, -.122, i ? .049 : .08);
+    }
+    for (const s of [-1, 1]) {
+      const c = s * window.half / 2;
+      archBar(b, F, arch(window.half / 2, 2.94), c, window.spring, -.122, .073);
+      for (const i of [-1, 0, 1]) archBar(b, F, arch(spacing / 2, .985), c + i * spacing, window.spring, -.075, .046);
+    }
+  } else {
     lineBar(b, F, 0, n.clerestorySill, window.spring, 0, .1);
     for (const s of [-1, 1]) {
-      const c = s * 1.375, count = gabledTriforium ? 3 : 2;
-      archBar(b, F, arch(1.3, gabledTriforium ? 2.9 : 2.6), c, window.spring, 0, .075);
-      for (let k = 1; k < count; k++) lineBar(b, F, c - 1.375 + k * spacing, n.clerestorySill, window.spring, 0, .06);
-      for (let k = 0; k < count; k++) {
-        const x = c - 1.375 + (k + .5) * spacing;
-        if (gabledTriforium) cuspedArchBar(b, F, x, window.spring, 0, spacing / 2 - .04, .85, .05);
-        else archBar(b, F, arch(spacing / 2 - .06, 1.4), x, window.spring, 0, .05, 10);
-      }
-      if (gabledTriforium) trefoilBar(b, F, c, window.spring + 1.85, 0, .9, .06);
-      else {
-        ringBar(b, F, c, window.spring + 1.85, 0, .44, .055, 24);
-        foilBar(b, F, c, window.spring + 1.85, 0, .36, .04, 4, Math.PI / 4);
-      }
-    }
-    ringBar(b, F, 0, window.spring + 3.8, 0, 1.4, .075, 40);
-    foilBar(b, F, 0, window.spring + 3.8, 0, 1.25, .06, gabledTriforium ? 6 : 8, gabledTriforium ? 0 : Math.PI / 8);
-    if (!gabledTriforium) for (const s of [-1, 1]) {
+      const c = s * 1.375;
+      archBar(b, F, arch(1.3, 2.6), c, window.spring, 0, .075);
+      lineBar(b, F, c, n.clerestorySill, window.spring, 0, .06);
+      for (const dir of [-1, 1]) archBar(b, F, arch(spacing / 2 - .06, 1.4), c + dir * spacing / 2, window.spring, 0, .05, 10);
+      ringBar(b, F, c, window.spring + 1.85, 0, .44, .055, 24);
+      foilBar(b, F, c, window.spring + 1.85, 0, .36, .04, 4, Math.PI / 4);
       ringBar(b, F, s * 2, window.spring + 2.5, 0, .27, .04, 20);
       trefoilBar(b, F, s * 2, window.spring + 2.5, 0, .21, .03);
     }
-  } else {
-    lineBar(b, F, 0, n.clerestorySill, window.spring, 0, .07);
-    for (const l of [-spacing / 2, spacing / 2]) cuspedArchBar(b, F, l, window.spring, 0, .5, 1.3, .05);
-    trefoilBar(b, F, 0, window.spring + 1.85, 0, .52, .05);
+    ringBar(b, F, 0, window.spring + 3.8, 0, 1.4, .075, 40);
+    foilBar(b, F, 0, window.spring + 3.8, 0, 1.25, .06, 8, Math.PI / 8);
   }
-  glazing(glass, F, 0, .02, window.half, n.clerestorySill, window.spring, window.rise, 22, [axialGlass ? GLASS.AXIAL : glazedTriforium ? GLASS.CHOIR : GLASS.NAVE, lightCount, spacing, window.spring]);
+  glazing(glass, F, 0, .02, window.half, n.clerestorySill, window.spring, window.rise, 22, [glazedTriforium ? GLASS.CHOIR : GLASS.NAVE, lightCount, spacing, window.spring]);
 }
 
 // An outer wall of an aisle or a chapel between two supports, W pointing
@@ -1403,7 +1487,12 @@ export function buildCathedral({ Builder = MeshBuilder } = {}) {
   // Stone in chunks, one module of z by thirds of x, for culling.
   const chunks = new Map();
   const at = (x, z) => {
-    const key = `${Math.floor(z / M)}:${x < -2.5 * M ? 'w' : x > 2.5 * M ? 'e' : 'c'}`;
+    // The east crossing and the hemicycle have enough tracery to
+    // exceed 16-bit indices. Split just these two bays on the axis.
+    const bay = Math.floor(z / M);
+    const split = bay === 2 || bay === 2 + n.choirBays;
+    const section = x < -2.5 * M ? 'w' : x > 2.5 * M ? 'e' : split && x < 0 ? 'left' : 'c';
+    const key = `${bay}:${section}`;
     if (!chunks.has(key)) chunks.set(key, new Builder());
     return chunks.get(key);
   };
@@ -1464,8 +1553,13 @@ export function buildCathedral({ Builder = MeshBuilder } = {}) {
     // The chapels' eastern divider closes the adjoining transept aisle;
     // a glazed exterior wall here would shine into another interior room.
     if (P[1] === -M && Q[1] === -M && (a[0] === 2 || a[0] === -3)) return;
-    if (ta + tc === 'HL' || ta + tc === 'LH') elevation(b, glass, frame(mid, U, ta === 'L' ? toA : toC), M, { glazedTriforium: mid[1] > 0, gabledTriforium: mid[1] > 2 * M });
-    else if (ta + tc === 'L.' || ta + tc === '.L') outerWall(b, glass, frame(mid, U, ta === '.' ? toA : toC), M, { height: d.aisleCrown + 1.5, sill: 6.8, spring: 13.6, rise: 3.6, half: 2.1, lights: mid[1] > 2 * M ? 4 : 2, family: mid[1] > 2 * M ? GLASS.CHOIR : GLASS.NAVE });
+    if (ta + tc === 'HL' || ta + tc === 'LH') {
+      const atPier = ([x, z]) => Math.abs(x) === M && z === 2 * M;
+      elevation(b, glass, frame(mid, U, ta === 'L' ? toA : toC), M, {
+        glazedTriforium: mid[1] > 0, gabledTriforium: mid[1] > 2 * M,
+        crossingEnd: atPier(P) ? -1 : atPier(Q) ? 1 : 0
+      });
+    } else if (ta + tc === 'L.' || ta + tc === '.L') outerWall(b, glass, frame(mid, U, ta === '.' ? toA : toC), M, { height: d.aisleCrown + 1.5, sill: 6.8, spring: 13.6, rise: 3.6, half: 2.1, lights: mid[1] > 2 * M ? 4 : 2, family: mid[1] > 2 * M ? GLASS.CHOIR : GLASS.NAVE });
   };
   for (let i = -4; i <= 4; i++) for (let j = -7; j <= 5; j++) edge([i * M, j * M], [i * M, (j + 1) * M], [i - 1, j], [i, j]);
   for (let i = -4; i <= 3; i++) for (let j = -7; j <= 6; j++) {
@@ -1610,7 +1704,7 @@ export function buildCathedral({ Builder = MeshBuilder } = {}) {
   }
   vault(at(ax, az + M / 2), {
     corners: Array.from({ length: sides + 1 }, (_, k) => ring(M - n.wall / 2, k)), boss: [ax, az], ys: n.vaultSpring, crown: d.crown - .3,
-    sides: [...Array.from({ length: sides }, () => ({ rise: 7.6, rib: 'wall' })), { open: true }], noRib: [0, sides]
+    sides: [...Array.from({ length: sides }, () => ({ rise: 11.1, rib: 'apse' })), { open: true }], noRib: [0, sides]
   });
   for (let k = 0; k <= sides; k++) {
     const [x, z] = ring(2 * M, k), v = unit([ax - x, az - z]);

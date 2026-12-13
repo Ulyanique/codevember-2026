@@ -1,4 +1,5 @@
 import { Fn, If, Loop, mx_cell_noise_float, abs, atan, cos, float, max, min, mix, select, sin, smoothstep, step, vec2, vec3, vec4 } from 'three/tsl';
+import { APSE_LIGHTS, CHOIR_LIGHTS } from './choir-tracery.js';
 import { geometricPanel } from './glass-panels.js';
 import { noise } from './noise-volume.js';
 import { potpack } from 'three/addons/libs/potpack.module.js';
@@ -256,6 +257,75 @@ function roseDrawing(local, tag, family, px, colour, lead) {
   colour.assign(dyed.mul(firing).mul(select(north, .89, attenuation)));
 }
 
+// The paired trefoils and the six-lobed wheel have their own radial
+// leadwork. Fold each lobe around its axis, including the vertical axis
+// of the two smaller foils. This drawing runs only when baking the atlas.
+function foilGlass(p, wheel, apse, high, axial, px, colour, lead, quarries, diamond) {
+  const n = select(wheel, 6, 3), sector = atan(p.y, p.x).sub(select(wheel, 0, Math.PI / 2)).mul(n).div(2 * Math.PI);
+  const phase = sector.sub(sector.round()).mul(2 * Math.PI).div(n);
+  const r = p.length(), u = sin(phase).mul(r), v = cos(phase).mul(r);
+  const lobe = vec2(u, v.sub(select(wheel, .64, .505))).length();
+  const edge = select(wheel, .36, .495).sub(lobe);
+  const petals = abs(u).mul(select(wheel, 1.26, .92)).add(abs(v.sub(.56)).mul(.63));
+  const star = r.add(cos(phase.mul(n)).mul(.055));
+  const grid = p.mul(select(wheel, 11.5, 6.5)), pieces = voronoi(grid).toVar();
+  const tint = mx_cell_noise_float(vec3(pieces.zw, 73));
+  const silver = vec3(.36, .38, .35), gold = vec3(.29, .13, .014);
+  const ruby = vec3(.142, .004, .012), lapis = vec3(.004, .024, .144);
+  const field = select(axial, mix(lapis, ruby, step(.79, tint)), quarries);
+  const rim = select(tint.lessThan(.63), lapis, gold);
+  // Keep the surrounding diamond lattice visible in the pale lights.
+  // A fine line of silver stain and blue fragments follows each lobe.
+  const band = abs(edge.sub(.103)).sub(select(axial, .039, .024));
+  const enamel = select(axial, rim, mix(quarries, rim, step(.31, tint).mul(.73)));
+  colour.assign(mix(mix(quarries, field, step(.06, edge)), enamel, filled(band, px)));
+  const petal = select(axial, select(tint.lessThan(.46), ruby, silver), mix(silver, gold, step(.85, tint)));
+  colour.assign(mix(colour, petal, filled(petals.sub(.133), px)));
+  colour.assign(mix(colour, select(tint.greaterThan(.55), gold, silver), filled(star.sub(.293), px)));
+  colour.assign(mix(colour, select(v.add(abs(u)).lessThan(.115), gold, lapis), filled(r.sub(.16), px)));
+  const cuts = min(abs(band), min(abs(petals.sub(.133)), min(abs(star.sub(.293)), abs(r.sub(.16)))));
+  const solder = min(cuts, abs(u).add(step(.19, petals)));
+  const width = select(wheel, .0042, .006);
+  const facets = line(pieces.y.div(select(wheel, 11.5, 6.5)), width, px);
+  lead.assign(max(line(solder, width, px), select(axial.or(r.lessThan(.28)), facets, diamond)));
+  // The lower gallery has a second, recessed glazing plane. Spread
+  // small coloured diamonds across it so they read from oblique views.
+  If(apse.and(high.not()), () => {
+    const distance = abs(u).add(abs(v.sub(.52)));
+    const tile = select(sector.round().equal(0), ruby, vec3(.014, .115, .09));
+    const piece = select(distance.lessThan(.072), gold, tile);
+    colour.assign(mix(colour, piece, filled(distance.sub(.145), px)));
+    lead.assign(max(lead, line(abs(distance.sub(.145)), .008, px)));
+  });
+  // The spokes of the east wheel frame alternating floral diamonds.
+  // Continue the radial ironwork into the round central pane, with a
+  // fine gold ring on the pale copies in the surrounding windows.
+  If(apse.and(wheel), () => {
+    const spoke = sector.round(), h = abs(u), k = abs(v.sub(.572));
+    const flower = min(vec2(h, k.sub(.101)).length(), vec2(h.sub(.084), k).length()).sub(.071);
+    const border = abs(flower).sub(.013);
+    const ring = abs(r.sub(.224)).sub(.019);
+    const lozenge = abs(p.x).add(abs(p.y));
+    const boss = lozenge.sub(.079);
+    const stripe = abs(v.sub(.854)).add(h.mul(.42)).sub(.046);
+    const alternating = select(abs(spoke).mod(2).equal(0), ruby, lapis);
+    const bloom = select(flower.lessThan(0), alternating, lapis.mul(.73));
+    const tip = select(tint.lessThan(.66), lapis, select(tint.lessThan(.81), gold, ruby));
+    const enamel = select(r.greaterThan(.755), tip, bloom);
+    const band = select(r.lessThan(.31), ring, select(r.greaterThan(.755), stripe, border));
+    const centre = select(lozenge.lessThan(.145), lapis, select(tint.lessThan(.38), gold, select(tint.lessThan(.71), ruby, lapis)));
+    const gilded = select(axial, select(r.lessThan(.31), centre, enamel), quarries);
+    const edge = select(r.lessThan(.31), gold, select(axial, silver, mix(gold, quarries, .66)));
+    const accent = select(axial, 1, select(r.lessThan(.31), 1, .36));
+    colour.assign(mix(gilded, edge, filled(band, px).mul(accent)));
+    colour.assign(mix(colour, select(axial, silver, lapis), filled(boss, px)));
+    const bars = line(h, .011, px).mul(step(.292, r));
+    const seams = min(abs(boss), abs(band).add(select(axial.or(r.lessThan(.31)), 0, 1)));
+    lead.assign(max(max(bars, line(seams, .004, px)), select(axial, facets, diamond)));
+  });
+  colour.mulAssign(tint.mul(.52).add(.74).mul(smoothstep(.002, .032, solder).mul(.23).add(.77)));
+}
+
 export function cathedralGlass(local, tag, style, grisaille) {
   const family = style.x, count = style.y.max(1), spacing = style.z.max(.1);
   const hw = tag.x, spring = tag.y, rise = tag.z, sill = tag.w;
@@ -278,47 +348,55 @@ export function cathedralGlass(local, tag, style, grisaille) {
     const withinLight = step(0, lightEdge), borderD = min(outer, lightEdge);
     const border = below(.055, .065, borderD).mul(withinLight), borderLead = line(borderD.sub(.065).abs(), .005, px);
     const glassY = y.sub(sill);
-    // Most quarries remain clear. Sparse amber shards in the choir and
-    // tiny blue-grey knots in the nave punctuate the much finer leadwork.
-    const warp = density.rg.sub(.5).mul(.028);
-    const leadX = lightX.add(warp.x).add(glassY).div(.28), leadY = lightX.sub(glassY).add(warp.y).div(.28);
-    const leadHalf = density.b.mul(.002).add(.005);
-    const diamond = max(line(leadX.sub(leadX.round()).abs().mul(.28), leadHalf, px), line(leadY.sub(leadY.round()).abs().mul(.28), leadHalf, px));
-    // A quarry occupies the square between integer lead coordinates.
-    // Rounding instead centres its tint and amber fragments on a lead
-    // crossing, so coloured triangles spill into neighbouring pieces.
+    // The choir photographs have four to six small diamond quarries
+    // across each light, with scattered fragments of silver stain. The
+    // vertical straps and their joints follow the individual stone jambs.
+    const axial = family.equal(GLASS_FAMILIES.axialChoir);
+    const choirGlass = family.equal(GLASS_FAMILIES.choir).or(axial);
+    const apse = choirGlass.and(count.equal(4)).and(abs(hw.sub(APSE_LIGHTS.half)).lessThan(.001));
+    const sixLights = choirGlass.and(count.equal(6));
+    const pitch = select(choirGlass, spacing.mul(.21).clamp(.142, .185), .235);
+    const ripple = noise(vec3(local.mul(vec2(1.65, .72)), family), 1.25).level(0).toVar();
+    const warp = density.rg.sub(.5).mul(.024).add(ripple.rg.sub(.5).mul(.014));
+    const leadX = lightX.add(warp.x).add(glassY.mul(.89)).div(pitch);
+    const leadY = lightX.add(warp.y).sub(glassY.mul(.89)).div(pitch);
+    const leadHalf = density.b.mul(.0016).add(.0036);
+    const cell = vec2(leadX.fract(), leadY.fract()).sub(.5);
+    const paneEdge = float(.5).sub(max(abs(cell.x), abs(cell.y))).mul(pitch);
+    const diamond = line(paneEdge, leadHalf, px);
     const quarry = vec2(leadX, leadY).floor();
     const tint = mx_cell_noise_float(vec3(quarry, index.add(family.mul(11)))).toVar();
-    const neutral = mix(vec3(.30, .34, .33), vec3(.39, .40, .37), tint).mul(density.r.mul(.16).add(.92));
-    const cell = vec2(leadX.fract(), leadY.fract()).sub(.5);
-    const inset = abs(cell.x).add(abs(cell.y)).sub(.16).mul(.28);
+    const neutral = mix(vec3(.27, .32, .34), vec3(.43, .43, .373), tint)
+      .mul(density.r.mul(.24).add(.88)).mul(ripple.g.mul(.27).add(.865));
+    const inset = abs(cell.x).add(abs(cell.y)).sub(.16).mul(pitch);
     const marked = quarry.x.add(quarry.y.mul(3)).mod(7).equal(0);
     const jewel = filled(inset, px).mul(marked);
     const borderPiece = glassY.div(.18).floor().add(index).mod(3);
-    const choirGlass = family.equal(GLASS_FAMILIES.choir).or(family.equal(GLASS_FAMILIES.axialChoir));
     const ribbon = select(borderPiece.lessThan(1), vec3(.22, .035, .045), select(borderPiece.lessThan(2), vec3(.25, .16, .048), vec3(.065, .19, .14)));
-    const silverJoin = below(.012, .021, glassY.mod(.23));
-    const choirRibbon = mix(select(index.mod(2).lessThan(1), vec3(.016, .073, .35), vec3(.41, .22, .026)), neutral, silverJoin);
+    const join = glassY.div(.196).add(index.mul(.47));
+    const silverJoin = join.fract().sub(.5).abs().mul(.196);
+    const strip = select(index.mod(2).lessThan(1), vec3(.01, .048, .29), vec3(.34, .19, .021));
+    const flashed = mx_cell_noise_float(vec3(join.floor(), index, step(0, lightX)));
+    const choirRibbon = mix(strip.mul(flashed.mul(.62).add(.68)), neutral, below(.008, .015, silverJoin));
     const borderColour = select(choirGlass, choirRibbon, ribbon);
-    const shardD = cell.x.add(cell.y.mul(select(tint.greaterThan(.92), -1, 1))).sub(.12).mul(.28);
-    const amberPane = step(.96, tint), shardMask = step(.84, tint).sub(amberPane);
+    const shardD = cell.x.add(cell.y.mul(select(tint.greaterThan(.926), -1, 1))).sub(.24).mul(pitch);
+    const amberPane = step(.986, tint), shardMask = step(.869, tint).sub(amberPane);
     const shard = max(amberPane, filled(shardD.negate(), px).mul(shardMask));
-    const amber = mix(vec3(.30, .15, .022), vec3(.43, .28, .054), tint.mul(9).fract());
+    const amber = mix(vec3(.24, .105, .019), vec3(.44, .29, .055), tint.mul(29).fract());
     const quarries = select(choirGlass, mix(neutral, amber, shard), mix(neutral, vec3(.14, .19, .21), jewel));
-    const quarryPaint = line(abs(abs(cell.x).add(abs(cell.y)).sub(.34)).mul(.28), .0021, px)
-      .mul(step(.83, tint)).mul(choirGlass.not()).mul(border.oneMinus());
-    const paneEdge = min(float(.5).sub(abs(cell.x)), float(.5).sub(abs(cell.y))).mul(.28);
-    const edgeWash = below(.002, .010, paneEdge).mul(tint.mul(.08).add(.10));
+    const quarryPaint = line(abs(abs(cell.x).add(abs(cell.y)).sub(.34)).mul(pitch), .0021, px)
+      .mul(step(.83, tint)).mul(choirGlass.not());
+    const edgeWash = below(.003, .019, paneEdge).mul(tint.mul(.13).add(.12));
     const pale = mix(quarries.mul(float(1).sub(quarryPaint.mul(.22)).sub(edgeWash)), borderColour, border);
-    const insetLead = select(choirGlass, line(abs(shardD), .0045, px).mul(shardMask), line(abs(inset), .0045, px).mul(marked));
-    const lead = max(max(diamond, insetLead), borderLead).toVar(), colour = pale.toVar();
+    const insetLead = select(choirGlass, line(abs(shardD), .004, px).mul(shardMask), line(abs(inset), .004, px).mul(marked));
+    const joints = select(choirGlass, line(silverJoin.sub(.013).abs(), .004, px), diamond);
+    const lead = max(mix(max(diamond, insetLead), joints, border), borderLead).toVar(), colour = pale.toVar();
 
     const chapel = family.equal(GLASS_FAMILIES.naveChapel), radial = family.equal(GLASS_FAMILIES.chapel);
-    const axial = family.equal(GLASS_FAMILIES.axialChoir);
-    If(chapel.or(choirGlass).or(radial), () => {
+    If(chapel.or(choirGlass).or(radial).and(apse.not()), () => {
       const span = head.sub(sill).max(.2);
-      // Two rich registers in the tall axial window; short transept
-      // gallery lights receive one so the same drawing keeps its aspect.
+      // Keep the proportions of the panels in the smaller transept
+      // galleries and the tall radiating chapels.
       const rows = select(radial, span.div(spacing.mul(2.65)).round().clamp(1, 6), select(axial, span.div(spacing.mul(2.65)).round().clamp(1, 2), 1));
       // Short axial lights form the galleries below the transept roses.
       // Their panels fill the entire opening, right to the cusps.
@@ -328,8 +406,7 @@ export function cathedralGlass(local, tag, style, grisaille) {
       const bandY = glassY.sub(bottom).div(height), row = bandY.mul(rows);
       const register = step(0, bandY).mul(step(bandY, 1)).mul(withinLight);
       const u = lightX.div(lightHalf.mul(2)).add(.5);
-      // The east window is the focal point down the nave. Carry the richer
-      // coloured lattice through both registers, with clear glass either side.
+      // A different pair of plates for each family of windows.
       const plate = select(radial, 2, select(chapel.or(axial), 0, 1));
       const variant = index.mul(3).add(row.floor().mul(5));
       const t = row.fract(), bend = sin(index.mul(1.71).add(row.floor().mul(2.37))).mul(.018);
@@ -338,12 +415,12 @@ export function cathedralGlass(local, tag, style, grisaille) {
       const panelY = t.add(sin(t.mul(Math.PI * 2)).mul(bend));
       const panel = geometricPanel(u, panelY, variant, plate).toVar();
       const absorption = mix(.38, .72, smoothstep(.07, .33, panel.rgb.dot(vec3(.21, .72, .07))));
-      const ripple = noise(vec3(local.mul(vec2(1.8, .8)), family), 2).level(0).g;
+
       // Small pale cuts in the side windows interrupt the repeating
       // registers and give the blue a silvery cast in transmitted light.
       const gris = select(radial, mix(.08, .27, tint), float(0));
       const silver = vec3(panel.rgb.dot(vec3(.21, .72, .07)));
-      const pieces = mix(panel.rgb, silver, gris).mul(absorption).mul(ripple.mul(.5).add(.75)).toVar();
+      const pieces = mix(panel.rgb, silver, gris).mul(absorption).mul(ripple.g.mul(.5).add(.75)).toVar();
       const panelLead = panel.a.toVar();
       If(gallery, () => {
         // The short gallery lights have many smaller leaded fragments in
@@ -363,7 +440,7 @@ export function cathedralGlass(local, tag, style, grisaille) {
     });
     // The axial and radiating chapel programmes continue through
     // their pointed heads. The nave and side choir keep clear quarries.
-    If(axial.or(radial), () => {
+    If(axial.or(radial).and(apse.not()), () => {
       const inHead = step(head, y);
       // Irregular leaded pieces run through the cusps. Clusters of
       // pale glass punctuate the small blue and ruby pieces.
@@ -375,12 +452,47 @@ export function cathedralGlass(local, tag, style, grisaille) {
       colour.assign(mix(colour, glass.mul(tint.mul(.45).add(.58)), inHead));
       lead.assign(mix(lead, line(cuts.y.div(8.5), .006, px), inHead));
     });
+    If(apse.or(sixLights), () => {
+      const { upper, gallery } = APSE_LIGHTS, wide = CHOIR_LIGHTS.upper;
+      const high = head.sub(sill).greaterThan(4);
+      const height = head.sub(sill).add(select(sixLights, wide.rise, select(high, upper.rise, gallery.rise)));
+      // The eastern registers continue up to the cusps. Narrow fields of
+      // pale glass, emerald and gold break up the long blue and ruby bands.
+      If(axial, () => {
+        const row = glassY.div(height).clamp(0, .9999).mul(select(high, 4, 2));
+        const band = row.floor().add(index);
+        const u = lightX.div(spacing).add(.5), v = row.fract();
+        const panel = geometricPanel(u, v, band, select(band.mod(3).equal(0), 2, 0)).toVar();
+        const cuts = voronoi(vec2(lightX, glassY).mul(13).add(vec2(index.mul(8.73), 0))).toVar();
+        const fire = mx_cell_noise_float(vec3(cuts.zw, 47)).toVar();
+        const distance = abs(u.sub(.5)).mul(1.53).add(abs(v.sub(.5)));
+        const jewel = select(band.mod(2).equal(0), vec3(.008, .131, .086), vec3(.335, .164, .022));
+        const accent = select(fire.lessThan(.67), jewel, vec3(.37, .387, .342));
+        const facet = step(.86, fire).mul(.42).add(filled(distance.sub(.32), float(.015)).mul(.58));
+        const paleBand = select(high, .038, .137);
+        colour.assign(mix(panel.rgb.mul(.51), accent, facet.add(paleBand).min(1))
+          .mul(fire.mul(.44).add(.78)).mul(ripple.r.mul(.38).add(.81)));
+        const rules = min(cuts.y.div(13), abs(distance.sub(.32)).mul(.32));
+        lead.assign(max(panel.a, line(rules, .0038, px)));
+      });
+      If(glassY.greaterThan(height.add(.016)), () => {
+        const centre = select(sixLights, wide.wheel, upper.wheel);
+        const radius = select(sixLights, wide.wheelRadius, upper.wheelRadius);
+        const wheel = high.and(glassY.greaterThan(centre.sub(radius).sub(.04)));
+        const scale = select(wheel, radius, select(sixLights, wide.radius, select(high, upper.radius, gallery.radius)));
+        const cy = select(wheel, centre, select(sixLights, wide.foil, select(high, upper.foil, gallery.foil)));
+        const x = select(wheel, local.x, abs(local.x).sub(hw.mul(.5)));
+        foilGlass(vec2(x, glassY.sub(cy)).div(scale), wheel, apse, high, axial.and(high), px.div(scale), colour, lead, quarries, diamond);
+      });
+    });
     If(isRose, () => roseDrawing(local, tag, family, px, colour, lead));
     const luminance = colour.dot(vec3(.2126, .7152, .0722));
     const desaturate = grisaille.mul(select(family.equal(GLASS_FAMILIES.nave), float(.28), float(.065)));
     const transmission = mix(colour, vec3(luminance), desaturate).mul(density.g.mul(.12).add(.94));
-    const barY = y.sub(sill).div(.72).fract().sub(.5).abs().mul(.72);
-    const bars = line(barY, .016, px).mul(select(isRose, float(0), float(1)));
+    const interval = select(apse, .454, .72);
+    const barY = glassY.div(interval).fract().sub(.5).abs().mul(interval);
+    const bars = line(barY, select(apse, .013, .016), px)
+      .mul(select(isRose.or(apse.or(sixLights).and(y.greaterThan(head))), 0, 1));
     const opaque = max(lead, bars).clamp(0, 1);
     return vec4(transmission.mul(opaque.oneMinus()), opaque);
   })().toVar();

@@ -87,7 +87,8 @@ export class MeshBuilder {
   }
   // Sweeps a 2D profile (from profile()) along a path of frames
   // {p, N, B}: profile x runs along N, y along B.
-  sweep(path, prof) {
+  // omit(k, q) skips a strip starting at path row k and profile point q.
+  sweep(path, prof, omit) {
     const rows = [];
     let along = 0;
     for (let k = 0; k < path.length; k++) {
@@ -99,7 +100,7 @@ export class MeshBuilder {
     for (let k = 0; k + 1 < rows.length; k++) {
       const A = rows[k], C = rows[k + 1];
       for (let j = 0; j + 1 < prof.length; j++) {
-        if (prof[j].split) continue; // j and j + 1 are the same point
+        if (prof[j].split || omit?.(k, prof[j])) continue;
         this.quad(A[j], A[j + 1], C[j + 1], C[j]);
       }
     }
