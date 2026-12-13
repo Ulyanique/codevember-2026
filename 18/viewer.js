@@ -42,7 +42,7 @@ const TOUR = [
   [[-12.8, 5, 43.8], [0, 2.5, 43.8]],
   [[-11, 2.5, 32], [-10.5, 3, 12]],         // down again into the south choir aisle
   [[-11.5, EYE, 9], [0, 2, CROSSING]],      // into the transept, the bob again
-  [[-3, EYE, -.5], [0, 10, derived.z0]],    // past the crossing: west down the nave to the organ
+  [[-.4, EYE, -.5], [0, 10, derived.z0]],    // past the crossing: west down the nave to the organ
   [[0, 2.4, -9], [0, 1.6, BOB]],            // down the walk between the chairs, the first bob ahead
   [[2, 9, -15], [0, 1, BOB]],               // rising over the chairs
   [[4.5, 14, -26], [0, 1, BOB]],            // above the bob, beside its wire

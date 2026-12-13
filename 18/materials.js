@@ -1,12 +1,14 @@
 import { Color, DoubleSide, Euler, LightingNode, Matrix3, Matrix4, MeshBasicNodeMaterial, MeshStandardNodeMaterial, MeshPhysicalNodeMaterial, Vector3 } from 'three/webgpu';
 import {
-  Fn, If, Loop, float, vec2, vec3, vec4, mat3, uniform, uv, select, smoothstep, mix, min, max, abs, atan, cos, sin, fwidth, step,
+  Fn, If, Loop, hash, float, vec2, vec3, vec4, mat3, uniform, uv, select, smoothstep, mix, min, max, abs, atan, cos, sin, fwidth, step,
   positionWorld, positionView, normalViewGeometry, normalWorldGeometry, attribute, mx_cell_noise_float,
   normalView, positionViewDirection, positionWorldDirection, cameraWorldMatrix, cameraViewMatrix, roughness, clearcoatRoughness, clearcoatNormalView, pmremTexture, reflectVector, cubeTexture,
   cameraProjectionMatrix,
-  modelViewMatrix, positionLocal, screenSize, varying, materialColor
+  modelViewMatrix, positionLocal, screenSize, varying, materialColor, texture
 } from 'three/tsl';
-import { derived, LABYRINTH } from './cathedral.js';
+import { derived, LABYRINTH, M } from './cathedral.js';
+import { pavingGrid, pavingMaps } from './pavement.js';
+import { foliageMap, fleurMap } from './carving.js';
 import { noise } from './noise-volume.js';
 import { createFloorReflection } from './floor-reflection.js';
 
@@ -85,33 +87,18 @@ const JOINT = .004;
 // block.
 function ashlar(u, v, course, block, seed) {
   const row = v.div(course).floor();
-  const length = block.mul(mx_cell_noise_float(vec3(row, seed, 1.5)).mul(.7).add(.65));
-  const shifted = u.div(length).add(mx_cell_noise_float(vec3(row, seed, 7.5)));
+  // Pack course, orientation and block number into a positive integer.
+  // A single PCG step per value suffices for this bounded floor plan.
+  const key = row.add(256).mul(4096).add(float(seed).mul(256));
+  const length = block.mul(hash(key).mul(.7).add(.65));
+  const shifted = u.div(length).add(hash(key.add(1)));
   const fu = shifted.fract().mul(length), fv = v.div(course).fract().mul(course);
   const toHead = min(fu, length.sub(fu)), toBed = min(fv, course.sub(fv));
   return {
     toHead, toBed, head: band(toHead, JOINT, u), bed: band(toBed, JOINT, v),
     awayHead: select(fu.lessThan(length.mul(.5)), float(1), float(-1)), awayBed: select(fv.lessThan(course.mul(.5)), float(1), float(-1)),
-    id: mx_cell_noise_float(vec3(shifted.floor(), row, seed))
+    id: hash(key.add(128).add(shifted.floor()))
   };
-}
-
-// Rain-water streaks on an upright face, `u` along it: dark runs, one at
-// most in each column 45 cm wide and each span 3.2 m high (narrower, they
-// were hairlines that read as scratches on the plain walls), whether there
-// is one, where in the column, how wide, and where in the span it starts
-// from hashes of the column and span (so that none repeats), fading and
-// narrowing as it runs down.
-function streaks(u, y, seed) {
-  const COLUMN = .45, SPAN = 3.2;
-  const column = u.div(COLUMN).floor(), across = u.div(COLUMN).fract();
-  const height = y.div(SPAN).add(mx_cell_noise_float(vec3(column, seed, 1)));
-  const h = vec3(column, height.floor(), seed), s = height.fract(); // s: 0 at the foot of the span, 1 at its top
-  const on = step(.55, mx_cell_noise_float(h));
-  const centre = mx_cell_noise_float(h.add(vec3(0, 0, 11))).mul(.3).add(.35);
-  const width = mx_cell_noise_float(h.add(vec3(0, 0, 23))).mul(.2).add(.1).mul(s.mul(.5).add(.5));
-  const top = mx_cell_noise_float(h.add(vec3(0, 0, 37))).mul(.3).add(.7);
-  return on.mul(below(0, width, across.sub(centre).abs())).mul(below(top.sub(.02), top, s)).mul(smoothstep(0, top, s));
 }
 
 // The noise volume repeats every 1 / scale metres along its axes. Read
@@ -148,7 +135,7 @@ export function createStone() {
   // Stone tags are assigned by the generator: 1 for shaft drums, 2 for
   // vault webs. Their masonry must not change as the camera moves or the
   // web's normal turns from upright to horizontal.
-  const masonry = varying(attribute('tag', 'vec4').x);
+  const tag = attribute('tag', 'vec4'), masonry = tag.x;
   const drums = step(.5, masonry).mul(step(masonry, 1.5)).toVar();
   const vault = step(1.5, masonry).mul(step(masonry, 2.5));
   const w = n.pow(vec3(8)), plan = mix(w.y.div(w.x.add(w.y).add(w.z)), float(1), vault).toVar();
@@ -173,17 +160,21 @@ export function createStone() {
   // Paint 4: sculpture, each piece cut from one block: no joints across it
   // and no arrises to round.
   const paint = attribute('paint', 'float');
-  const carved = step(3.5, paint).toVar();
-  const joint = mix(max(W.bed, W.head.mul(flat)), max(Y.bed, Y.head), plan).mul(carved.oneMinus()).toVar();
+  const carved = step(2.5, paint).toVar();
+  // The joints across an arch follow its curve. Projecting a wall grid
+  // across the moulding changes direction at the crown.
+  const rib = step(.5, tag.y.negate()), alongRib = tag.z;
+  const ring = band(alongRib.div(.44).add(.5).fract().sub(.5).abs().mul(.44), .005, alongRib);
+  const joint = mix(mix(max(W.bed, W.head.mul(flat)), max(Y.bed, Y.head), plan), ring, rib).mul(carved.oneMinus()).toVar();
   const toHead = W.toHead.add(flat.oneMinus().mul(9));
-  const edge = mix(mix(min(W.toBed, toHead), min(Y.toBed, Y.toHead), plan), float(1), carved).toVar();
+  const edge = mix(mix(min(W.toBed, toHead), min(Y.toBed, Y.toHead), plan), float(1), max(carved, rib)).toVar();
   // Which way, in the world, the distance from the nearest joint grows.
   const away = mix(
     select(W.toBed.lessThan(toHead), vec3(0, W.awayBed, 0), alongAxis.mul(W.awayHead)),
     select(Y.toBed.lessThan(Y.toHead), vec3(0, 0, Y.awayBed), vec3(Y.awayHead, 0, 0)), plan).toVar();
   // A drum's id comes from its course alone, the same in both projections.
-  const drum = mx_cell_noise_float(vec3(p.y.div(.42).floor(), 4, 3.5));
-  const id = mix(mix(mix(W.id, drum, drums), Y.id, plan), float(.5), carved).toVar();
+  const drum = hash(p.y.div(.42).floor().add(4096));
+  const id = mix(mix(mix(W.id, drum, drums), Y.id, plan), float(.5), max(carved, rib)).toVar();
   const u = mix(along, p.x, plan), v = mix(p.y, p.z, plan);
 
   // Mineral variation is continuous in world space. Offsetting the noise
@@ -194,10 +185,11 @@ export function createStone() {
   const slant = turned.mul(p).toVar();
   const broad = noise(slant, .04).toVar(), cloud = noise(slant, .25).toVar(), block = noise(q, .3).toVar(), fine = noise(q, 2.4).toVar();
 
-  // Broken arrises: where a coarse noise rises, the edge knocked back up to
+  // Reuse the coarse channel of the fine-grain sample for chipped edges.
+  // Where it rises, knock the stone back up to
   // 3 cm from the joint, as soft in outline as the noise (and the same on
   // both blocks, or the relief would step at the joint).
-  const chip = smoothstep(.6, .76, noise(slant, .9).g).mul(below(0, .03, edge)).mul(sharp(.03)).toVar();
+  const chip = smoothstep(.6, .76, fine.r).mul(below(0, .03, edge)).mul(sharp(.03)).toVar();
   // Fossil shells, in some blocks.
   const pit = below(.05, .1, fine.b).mul(smoothstep(.55, .8, block.r)).mul(sharp(.015)).toVar();
 
@@ -209,65 +201,64 @@ export function createStone() {
   // Each block a little lighter or darker, warmer or greyer; one in six a
   // darker, greyer stone from another bed.
   const odd = step(.83, id.mul(23.7).fract());
-  const tone = id.mul(.06).add(.97).mul(odd.mul(-.05).add(1)), hue = mix(vec3(1), vec3(.98, 1, 1.02), id.mul(57.1).fract().mul(.6).add(odd.mul(.4)));
+  const tone = id.mul(.135).add(.9325).mul(odd.mul(-.075).add(1)), hue = mix(vec3(1), vec3(.98, 1, 1.02), id.mul(57.1).fract().mul(.6).add(odd.mul(.4)));
   // Stains across the blocks, broad and cloudy; within each block, its
   // bedding (thin layers, level as it lay in the quarry) and grain.
-  const mottle = mix(float(.94), float(1.04), spread(broad.r)).mul(mix(float(.94), float(1.04), spread(cloud.r)))
-    .mul(mix(float(.98), float(1.02), spread(noise(q.mul(vec3(.15, 1, .15)), 1.5).r)))
-    .mul(mix(float(1), fine.g.mul(.12).add(.94), sharp(.01)));
+  const mottle = mix(float(.94), float(1.04), spread(broad.r)).mul(mix(float(.90), float(1.08), spread(cloud.r)))
+    .mul(mix(float(.956), float(1.044), spread(noise(q.mul(vec3(.15, 1, .15)), 1.5).r)))
+    .mul(mix(float(1), fine.g.mul(.24).add(.88), sharp(.023)));
   const y = p.y;
-  const patina = smoothstep(.45, .65, noise(slant.mul(vec3(1, .35, 1)), .15).g).mul(below(2, 14, y).mul(.6).add(.4)).mul(aged).toVar();
+  const patina = smoothstep(.45, .65, cloud.g).mul(below(2, 14, y).mul(.6).add(.4)).mul(aged).toVar();
   const soot = smoothstep(6, 30, y).mul(broad.r.mul(.1).add(.04)).add(max(nWorld.y.negate(), 0).mul(smoothstep(6, 26, y)).mul(.06)).mul(aged.mul(.8).add(.5)).toVar();
-  // Streaks in both upright projections, weighed as the face turns between
-  // them; seen from far off, their mean darkening instead of a shimmer.
-  // Vaults have no rain runs, and distant faces only need their average.
-  // Avoid evaluating ten cell hashes per pixel where the result is hidden.
-  const runs = Fn(() => {
-    const amount = float(.033).toVar();
-    If(plan.lessThan(.999).and(sharp(.2).greaterThan(0)), () => {
-      amount.assign(streaks(p.z, y, 1).mul(w.x).add(streaks(p.x, y, 2).mul(w.z)).div(w.x.add(w.z).max(1e-6)));
-    });
-    return amount;
-  })();
-  const streak = mix(float(.033), runs, sharp(.2)).mul(spread(cloud.g).mul(.8).add(.4)).mul(plan.oneMinus()).mul(aged.mul(.16).add(.04));
-  const damp = below(.1, mix(float(.9), float(2.4), aged), y).mul(aged.mul(.15).add(.1)).mul(broad.g.mul(.6).add(.7));
+  // Faint vertical washes cut by the limestone grain. A continuous field
+  // also wraps the drums without repeating hard-ended runs on every shaft.
+  const wash = noise(p.mul(vec3(1, .085, 1)), .43).g;
+  const streak = smoothstep(.51, .88, wash).mul(spread(cloud.g)).mul(plan.oneMinus()).mul(aged.mul(.115));
+  const damp = below(.1, mix(float(.9), float(2.4), aged), y).mul(aged.mul(.12).add(.09)).mul(broad.g.mul(.6).add(.7));
   const touch = smoothstep(.55, .9, y).mul(below(1.6, 2.0, y)).mul(n.y.oneMinus()).mul(smoothstep(.35, .65, broad.g)).toVar();
   const dust = smoothstep(.7, .92, nWorld.y).mul(smoothstep(.5, 1.5, y)).mul(block.g.mul(.5).add(.5)).toVar();
 
-  const grime = soot.add(streak).add(damp).clamp(0, .6);
+  // Damp, mottled plinths. The upper edge follows the mineral grain.
+  const low = below(.25, 1.65, y.add(cloud.g.sub(.5).mul(1.25))).mul(aged).toVar();
+  const deposits = block.g.mul(.52).add(fine.g.mul(.28)).add(cloud.g.mul(.2)).toVar();
+  const crust = low.mul(smoothstep(.51, .69, deposits));
+  const grime = soot.add(streak).add(damp).add(crust.mul(.42)).clamp(0, .64);
   let stone = limestone.mul(tone).mul(hue).mul(mottle);
-  stone = mix(stone, vec3(.44, .45, .41), patina.mul(.25));
+  stone = mix(stone, vec3(.42, .435, .40), patina.mul(.30));
+  // Calcite blooms and ochre staining are strongest on the lower drums.
+  const salt = below(.32, .48, deposits).mul(low);
+  stone = mix(stone, vec3(.72, .70, .66), salt.mul(.74));
+  stone = stone.mul(mix(vec3(1), vec3(1.07, .98, .83), low.mul(spread(block.r))));
   stone = stone.mul(pit.mul(-.25).add(1)).mul(chip.mul(.08).add(1)).mul(touch.mul(-.22).add(1));
   stone = mix(stone, vec3(.42, .4, .37), dust.mul(.6)).mul(grime.oneMinus()).toVar();
   // Lime mortar, weathered with the stone and a shade darker than it (it
   // sits in its recess). Left light, it drew bright lines round every block
   // of the darkened stone, like light through cracks.
-  const mortar = stone.mul(.83).mul(fine.g.mul(.08).add(.96));
+  const mortar = stone.mul(.76).mul(fine.g.mul(.08).add(.96));
   const bare = mix(stone, mortar, joint);
   const bareRough = mix(block.g.mul(.1).add(.8).sub(touch.mul(.3)).add(dust.mul(.1)), float(.95), joint);
 
   // Paint.
   const gilt = step(.5, paint).mul(step(paint, 1.5)), blue = step(1.5, paint).mul(step(paint, 2.5));
-  // Paint 3: carved foliage (the frieze, the capitals): deep-cut leaves,
-  // their lobes from the ridged noise, shadowed in the hollows.
-  const foliage = step(2.5, paint).mul(carved.oneMinus()).toVar();
+  // Paint 3 wraps carved leaves around each bell and along the frieze.
+  const foliage = step(2.5, paint).mul(step(paint, 3.5)).toVar();
   // Paint is constant on every triangle, so these branches are coherent
   // across the derivative quad. Plain walls need neither carved foliage
   // nor the stars' hashes, trigonometry and extra texture read.
   const leaf = Fn(() => {
     const relief = float(0).toVar();
     If(foliage.greaterThan(0), () => {
-      relief.assign(smoothstep(.35, .75, noise(p, 1.3).a.mul(.6).add(fine.a.mul(.4))));
+      const local = vec2(tag.z.mul(.25), tag.w.clamp(.004, .996));
+      relief.assign(texture(foliageMap, local).r);
     });
     return relief;
   })().toVar();
-  // The painted tympana are vertical. Use the upright wall projection;
-  // world xz collapsed stars into long gold stripes. Reusing this frame
-  // also avoids fetching and interpolating UVs for every stone vertex.
+  // Stars follow the surface's masonry frame. The axial vault uses
+  // plan coordinates, the vertical tympana the upright wall projection.
   const star = Fn(() => {
     const amount = float(0).toVar();
     If(blue.greaterThan(0), () => {
-      const paintedAt = vec2(along, p.y), cellSize = .8, sq = paintedAt.div(cellSize), cell = sq.floor();
+      const paintedAt = vec2(u, v), cellSize = .8, sq = paintedAt.div(cellSize), cell = sq.floor();
       const centre = cell.add(vec2(mx_cell_noise_float(vec3(cell, 11)), mx_cell_noise_float(vec3(cell, 12))).mul(.6).add(.2)).mul(cellSize);
       const d = paintedAt.sub(centre), r = d.length(), starAngle = atan(d.y, d.x);
       const starRadius = mix(float(.022), float(.075), cos(starAngle.mul(4)).abs().pow(5)).mul(mx_cell_noise_float(vec3(cell, 13)).mul(.5).add(.75));
@@ -277,20 +268,37 @@ export function createStone() {
     return amount;
   })().toVar();
   const leafed = max(gilt, star).toVar();
-  // Gold leaf squares (8 cm) with faint overlaps along their edges (no more
-// than a hint: stronger, they tiled the gilding like a bathroom wall).
+  // Gold leaf squares (8 cm) with faint overlaps along their edges.
   const leafU = u.div(.08), leafV = v.div(.08);
   const seamDistance = min(leafU.sub(leafU.round()).abs(), leafV.sub(leafV.round()).abs()).mul(.08);
   const seam = below(.0008, .002, seamDistance).mul(resolved(leafU.mul(.08), .08));
   const rubbed = smoothstep(.86, .93, fine.a).mul(smoothstep(.4, .8, block.r)).toVar();
   const gold = leafed.mul(rubbed.oneMinus()).toVar();
-  const goldColour = vec3(1, .71, .29).mul(broad.g.mul(.12).add(.88)).mul(seam.mul(-.04).add(1)).mul(soot.mul(.55).oneMinus());
+  const goldColour = vec3(.98, .766, .48).mul(cloud.g.mul(.31).add(.77)).mul(seam.mul(-.04).add(1)).mul(soot.mul(.55).oneMinus());
   const bole = vec3(.24, .07, .035);
   const ultramarine = vec3(.016, .032, .15).mul(block.r.mul(.35).add(.82)).mul(fine.g.mul(.2).add(.9)).mul(soot.mul(.8).oneMinus().max(.25));
   const base = mix(mix(bare, ultramarine, blue), bole, leafed.mul(rubbed));
-  material.colorNode = mix(base, goldColour, gold).mul(foliage.mul(leaf.oneMinus()).mul(-.55).add(1));
+  const polychrome = Fn(() => {
+    const colour = base.toVar();
+    // Polished black and red marble on the altar and tomb revetments.
+    If(paint.greaterThan(9.5), () => {
+      const marble = select(paint.lessThan(10.5), vec3(.044, .043, .044), vec3(.245, .084, .055));
+      const calcite = smoothstep(.79, .96, block.a).mul(.28).add(smoothstep(.89, .98, fine.a).mul(.12));
+      colour.assign(mix(marble.mul(block.r.add(.51)), vec3(.62, .56, .48), calcite));
+    }).ElseIf(paint.greaterThan(4.5), () => {
+      const pigment = select(paint.lessThan(5.5), vec3(.76, .27, .165),
+        select(paint.lessThan(6.5), vec3(.22, .365, .54),
+          select(paint.lessThan(7.5), vec3(.205, .39, .31),
+            select(paint.lessThan(8.5), vec3(.94, .615, .27), vec3(.96, .67, .46)))));
+      // Loss of pigment exposes the same limestone on the relief's high spots.
+      const coverage = smoothstep(.32, .62, fine.g.mul(.66).add(block.g.mul(.34)));
+      colour.mulAssign(mix(vec3(1), pigment, coverage.mul(.32).add(.31)));
+    });
+    return colour;
+  })();
+  material.colorNode = mix(polychrome, goldColour, gold).mul(foliage.mul(leaf.mul(1.2).sub(.95)).mul(.58).add(1));
   material.metalnessNode = gold;
-  material.roughnessNode = mix(mix(bareRough, float(.86), blue), block.g.mul(.15).add(.3).add(seam.mul(.03)).add(soot.mul(.15)), gold);
+  material.roughnessNode = mix(mix(mix(bareRough, float(.86), blue), float(.34), step(9.5, paint)), block.g.mul(.15).add(.3).add(seam.mul(.03)).add(soot.mul(.15)), gold);
   // The relief. A bump from screen-space derivatives turns any step in the
   // height into a line of spikes, dashed by the 2×2 pixel quads. Keep the
   // undulation, grain and shells smooth, fading them at joints; the arrises,
@@ -300,17 +308,18 @@ export function createStone() {
   // 20 cm), and over it a grain from the noise at 8 cm a period (features
   // of 5 mm and less), fading out as the pixel outgrows it, and not read at
   // all beyond. Coarser noise crumpled the face in lumps under a raking sun.
-  const grainFade = sharp(.003);
+  const grainFade = sharp(.005);
   const grain = Fn(() => {
     const relief = float(0).toVar();
     If(grainFade.greaterThan(0), () => { relief.assign(noise(turned.mul(q), 12).level(0).g.sub(.5).mul(.001).mul(grainFade)); });
     return relief;
   })();
   const inside = smoothstep(0, .01, edge).mul(sharp(.02));
-  const height = chip.mul(-.004)
+  const height = chip.mul(-.0025)
+    .add(fine.g.sub(.5).mul(low.mul(.0024).add(.0008)).mul(sharp(.024)))
     .add(pit.mul(-.0008).add(grain).add(broad.g.sub(.5).mul(.004)).mul(inside))
     .add(star.mul(.0006))
-    .add(foliage.mul(leaf.mul(.018).add(fine.b.mul(.004))));
+    .add(foliage.mul(leaf.mul(.038).add(fine.b.mul(.001))));
   const ARRIS = .008, t = edge.div(ARRIS).clamp(0, 1);
   const slope = t.mul(t.oneMinus()).mul(6 * .0015 / ARRIS).mul(sharp(.016)).mul(leafed.oneMinus());
   const tilt = cameraViewMatrix.mul(vec4(away.sub(nWorld.mul(nWorld.dot(away))).mul(slope), 0)).xyz;
@@ -327,7 +336,9 @@ export function createPlainStone() {
   material.name = 'Limestone, plain';
   const paint = attribute('paint', 'float');
   const gilt = step(.5, paint).mul(step(paint, 1.5)), blue = step(1.5, paint).mul(step(paint, 2.5));
-  material.colorNode = mix(mix(materialColor, vec3(.016, .032, .15), blue), vec3(.94, .67, .27), gilt);
+  const marble = select(paint.lessThan(10.5), vec3(.044, .043, .044), vec3(.245, .084, .055));
+  const base = mix(materialColor, marble, step(9.5, paint));
+  material.colorNode = mix(mix(base, vec3(.016, .032, .15), blue), vec3(.94, .67, .27), gilt);
   material.metalnessNode = gilt;
   material.roughnessNode = mix(float(.85), float(.38), gilt);
   return material;
@@ -359,7 +370,7 @@ function scratches(p, footprint) {
   return total;
 }
 
-// Marble paving laid on the diagonal, white with grey veins and black with
+// Marble paving in patterned bays, white with grey veins and black with
 // white veins, each slab its own cut of the stone; polished where nobody
 // walks, dulled, scuffed and scratched where they do. Inlaid in the nave: the
 // labyrinth of Amiens under the pendulum, and the brass meridian it swings
@@ -373,13 +384,28 @@ export function createFloor(centre, reflection = null) {
   const material = new MeshStandardNodeMaterial({ color: new Color().setRGB(.38, .37, .35), roughness: .15 });
   material.name = 'Marble paving';
   const p = positionWorld.xz, c = vec2(centre[0], centre[2]);
-  // Slabs laid on the diagonal.
+  const { tiles, labyrinth } = pavingMaps();
+  const { cells, width, length, west } = pavingGrid;
+  const tile = M / cells, d = p.sub(c), ax = abs(d.x);
+  // Continuous coordinates keep the texture derivatives valid across bays.
+  const grid = p.div(M).add(vec2(width / 2, west));
+  const ink = texture(tiles, grid.div(vec2(width, length))).r.toVar();
+  const footprint = max(positionWorld.dFdx().length(), positionWorld.dFdy().length()).toVar();
+  const blur = footprint.mul(2 / tile).clamp(.015, .5);
+  const pattern = smoothstep(float(.5).sub(blur), blur.add(.5), ink);
+
+  // Diagonal fields in the choir, edged with a coloured stone fillet.
+  const choir = smoothstep(2 * M, 2 * M + .01, p.y).mul(below(5.55, 5.56, ax))
+    .mul(below(derived.choirEnd + .5, derived.choirEnd + .51, p.y));
   const diagonal = vec2(p.x.add(p.y), p.y.sub(p.x)).mul(Math.SQRT1_2);
-  const tile = .72, q = diagonal.div(tile), slab = q.floor(), f = q.fract().mul(tile);
+  const paving = mix(p, diagonal, choir);
+  const q = paving.div(tile), slab = q.floor(), f = q.fract().mul(tile);
   const toX = min(f.x, float(tile).sub(f.x)), toY = min(f.y, float(tile).sub(f.y));
   const id = mx_cell_noise_float(vec3(slab, 4)).toVar();
-  const dark = slab.x.add(slab.y).mul(.5).fract().mul(2).toVar(); // chequer parity, negative-safe
-  const joint = max(band(toX, .0015, diagonal.x), band(toY, .0015, diagonal.y));
+  const checks = q.div(2).floor();
+  const diamond = checks.x.add(checks.y).mul(.5).fract().mul(2);
+  const dark = mix(pattern, mix(diamond, float(.5), smoothstep(.1, .35, footprint)), choir).toVar();
+  const joint = max(band(toX, .0017, paving.x), band(toY, .0017, paving.y));
 
   // Veins: the ridged channel, sheared and warped per slab.
   const rot = id.mul(3.1416);
@@ -387,12 +413,13 @@ export function createFloor(centre, reflection = null) {
   const warp = noise(vec3(vp.mul(.5), id.mul(9)), .25).r;
   const veinField = noise(vec3(vp.x.mul(.35).add(warp.mul(1.6)), vp.y.mul(1.2), id.mul(13)), .3).toVar();
   const fineField = noise(vec3(p.mul(2.2), id.mul(5)), 1).toVar();
-  const vein = smoothstep(.84, .95, veinField.a).toVar(), hairline = smoothstep(.9, .97, fineField.a);
-  const carrara = mix(vec3(.62, .61, .58), vec3(.36, .37, .35), weathering).mul(veinField.r.mul(.08).add(.96)).mul(vein.mul(-.45).add(1)).mul(hairline.mul(-.2).add(1));
-  const nero = mix(vec3(.028, .028, .031), vec3(.06, .065, .065), weathering).mul(veinField.r.mul(.4).add(.8)).add(vec3(.5, .49, .46).mul(max(vein, hairline.mul(.6))).mul(weathering.mul(-.5).add(1)));
-  // The central aisle is a runner of black marble.
+  const vein = smoothstep(.885, .975, veinField.a).toVar(), hairline = smoothstep(.9, .97, fineField.a);
+  const carrara = mix(vec3(.62, .61, .58), vec3(.36, .37, .35), weathering).mul(veinField.r.mul(.08).add(.96)).mul(vein.mul(-.24).add(1)).mul(hairline.mul(-.2).add(1));
+  const nero = mix(vec3(.028, .028, .031), vec3(.06, .065, .065), weathering).mul(veinField.r.mul(.4).add(.8)).add(vec3(.20, .19, .18).mul(max(vein, hairline.mul(.6))).mul(weathering.mul(-.5).add(1)));
+  // The central walk is more worn than the margins under the chairs.
   const aisle = below(1.28, 1.3, abs(p.x)).toVar();
-  const marble = mix(mix(carrara, nero, dark), nero, aisle);
+  const fillet = band(ax.sub(5.29).abs(), .07, p.x).mul(choir);
+  const marble = mix(mix(carrara, nero, dark), vec3(.21, .079, .057), fillet);
   // Polish: a roughness about .15 where nobody walks, each slab a little
   // different; down the aisle and at the west end, where everyone walks,
   // honed duller in patches (up to about .23) between others as polished as
@@ -401,32 +428,14 @@ export function createFloor(centre, reflection = null) {
   const walked = max(aisle, traffic.mul(2.5));
   const patches = smoothstep(.35, .65, noise(vec3(p.mul(.6), 7), .5).r);
   const scuffs = smoothstep(.5, .75, noise(vec3(p.mul(vec2(3, .8)), 2), .5).g).mul(traffic);
-  const shoulder = slabShoulder(vec2(toX, toY), diagonal, tile);
+  const shoulder = slabShoulder(vec2(toX, toY), paving, tile);
   const polish = float(.11).add(id.mul(.04)).add(fineField.g.mul(.04)).add(walked.mul(patches).mul(.08)).add(scuffs.mul(.1)).add(shoulder.mul(.05));
 
-  const d = p.sub(c);
-  // The labyrinth, as laid in the nave in 1288 (re-laid 1894): an octagon
-  // 12.1 m across its flats, eleven circuits of black marble divided by
-  // white lines round a central plaque. Where a circuit turns into the next
-  // the line between them opens, on each of the four axes for every other
-  // line in turn, a short radial wall either side of the turn; the way in
-  // is from the west.
-  const ax = abs(d.x), ay = abs(d.y);
-  const r8 = max(max(ax, ay), ax.add(ay).mul(Math.SQRT1_2)).toVar();
-  const centre8 = 1.45, outer = LABYRINTH.radius, lane = (outer - .22 - centre8) / 11;
-  const inLabyrinth = below(outer, outer + .01, r8).toVar();
-  const k = (r8.sub(centre8)).div(lane).toVar(), nearest = k.round().clamp(0, 11);
-  const toLine = k.sub(nearest).abs().mul(lane);
-  // The axis a point is nearest, 0..3 (+x, +z, −x, −z), and its distance from it.
-  const axis = select(ax.greaterThan(ay), select(d.x.greaterThan(0), float(0), float(2)), select(d.y.greaterThan(0), float(1), float(3))).toVar();
-  const lateral = min(ax, ay);
-  const turn = below(.3, .32, lateral).toVar();
-  const opens = nearest.add(axis).mod(2).equal(1).and(nearest.greaterThan(0)).and(nearest.lessThan(11)).or(nearest.equal(11).and(axis.equal(3)));
-  const ring = band(toLine, .028, k.mul(lane)).mul(select(opens, turn.oneMinus(), float(1)));
-  const ringOf = k.floor();
-  const radial = band(abs(lateral.sub(.31)), .024, lateral).mul(select(ringOf.add(axis).mod(2).equal(0).and(ringOf.greaterThanEqual(0)).and(ringOf.lessThan(11)), float(1), float(0)));
-  const plaque = below(centre8 - .02, centre8, r8), cross8 = below(.06, .07, min(ax, ay)).mul(below(1.1, 1.12, r8));
-  const whiteLine = max(ring, radial.mul(smoothstep(centre8, centre8 + .02, r8))).mul(inLabyrinth).toVar();
+  // Chequered spandrels fill the corners of the square setting.
+  const outer = LABYRINTH.radius;
+  const inLabyrinth = below(outer - .004, outer + .004, max(ax, abs(d.y))).toVar();
+  const medallion = texture(labyrinth, d.negate().div(2 * outer).add(.5)).toVar();
+  const whiteLine = medallion.r.mul(inLabyrinth);
   // The brass meridian down the nave's axis, the line the bob swings over,
   // graduated every metre (longer every 5 m) and set in a black strip; it
   // stops at the labyrinth's border.
@@ -434,30 +443,27 @@ export function createFloor(centre, reflection = null) {
   const strip = below(.15, .155, ax).mul(run);
   const metre = d.y.sub(d.y.round()).abs(), five = d.y.div(5).sub(d.y.div(5).round()).abs().mul(5);
   const ticks = max(band(metre, .007, d.y).mul(below(.06, .062, ax)), band(five, .009, d.y).mul(below(.12, .122, ax))).mul(strip);
-  const brass = max(band(ax, .011, d.x).mul(run), ticks).min(1).toVar();
-  const blackInlay = vec3(.025, .025, .028).add(vec3(.4).mul(hairline));
-  const whiteInlay = mix(vec3(.7, .69, .65), vec3(.42, .42, .4), weathering).mul(veinField.r.mul(.1).add(.95));
-  const labyrinth = select(plaque.greaterThan(.5), mix(whiteInlay, blackInlay, cross8), mix(blackInlay, whiteInlay, whiteLine));
+  const brass = max(max(band(ax, .011, d.x).mul(run), ticks), medallion.g.mul(inLabyrinth)).min(1).toVar();
   const inlay = max(strip, inLabyrinth).toVar();
+  const mosaic = mix(nero.mul(.82), carrara.mul(1.1), whiteLine);
   // Neglect: grime in drifts, darker and hazing the polish a little; and
   // scratches, paler than the marble and dull, twice as marked where
   // people walk.
   const dirt = smoothstep(.42, .72, noise(vec3(p.mul(.22), 5), .5).r).mul(weathering).toVar();
   // (Fading out as the pixel grows past 3 mm, and not drawn past 4 mm, where
   // they cover a few hundredths of it at most.)
-  const footprint = max(positionWorld.dFdx().length(), positionWorld.dFdy().length()).toVar();
   const scratch = Fn(() => {
     const amount = float(0).toVar();
     If(footprint.lessThan(.004), () => { amount.assign(scratches(p, footprint).mul(below(.003, .004, footprint))); });
     return amount;
   })().mul(traffic.add(.4)).mul(weathering.mul(.6).add(.4)).toVar();
   const paved = mix(marble, marble.mul(.55), joint);
-  const base = mix(paved, select(inLabyrinth.greaterThan(.5), labyrinth, blackInlay), inlay).mul(dirt.mul(-.45).add(1)).add(scratch.mul(.12));
+  const base = mix(paved, mosaic, inlay).mul(dirt.mul(-.45).add(1)).add(scratch.mul(.12));
   material.colorNode = mix(base, vec3(.9, .66, .33).mul(fineField.g.mul(.15).add(.88)).mul(dirt.mul(-.5).add(1)), brass);
   material.metalnessNode = brass;
-  const worn = mix(mix(polish, float(.5), joint), float(.2).add(fineField.g.mul(.1)), brass);
+  const worn = mix(mix(polish, float(.5), joint.mul(inlay.oneMinus())), float(.2).add(fineField.g.mul(.1)), brass);
   material.roughnessNode = worn.add(dirt.mul(.08)).add(scratch.mul(.5)).min(1);
-  material.normalNode = bump(joint.mul(inlay.oneMinus()).mul(-.001).add(whiteLine.mul(-.0004)).add(brass.mul(.0003)).add(scuffs.mul(fineField.g).mul(.00008)));
+  material.normalNode = bump(joint.mul(inlay.oneMinus()).mul(-.001).add(whiteLine.mul(-.00012)).add(brass.mul(.0003)).add(scuffs.mul(fineField.g).mul(.00008)));
   material.setupEnvironment = () => reflection ? new PlanarReflectionNode(reflection) : null;
   return material;
 }
@@ -662,13 +668,22 @@ export function createOak(along) {
   const pores = grain(vec3(a.mul(1.5), b.mul(vec2(260, 180)))).b;
   const pore = below(.08, .16, pores);
   const worn = smoothstep(.36, .45, p.y).mul(below(.46, .5, p.y)).add(smoothstep(.93, .97, p.y).mul(below(1.0, 1.06, p.y))).min(1).mul(figure.g.mul(.6).add(.4)).toVar();
-  const dark = vec3(.03, .02, .013), light = vec3(.07, .047, .03);
-  const wood = mix(mix(light, dark, late.mul(.7).add(figure.r.mul(.4)).clamp()), vec3(.11, .085, .06), rays).mul(pore.mul(-.4).add(1));
-  material.colorNode = mix(wood, wood.mul(1.7), worn.mul(.6));
+  const dark = vec3(.034, .019, .009), light = vec3(.119, .069, .034);
+  const wood = mix(mix(light, dark, late.mul(.7).add(figure.r.mul(.4)).clamp()), vec3(.14, .096, .068), rays).mul(pore.mul(-.4).add(1));
+  let oak = mix(wood, wood.mul(1.7), worn.mul(.6));
+  let relief = float(0);
+  if (along === 'y') {
+    // The long banks and the short returns have perpendicular grain frames.
+    const carving = attribute('tag', 'vec4');
+    const pattern = p.xz.dot(carving.xy).add(carving.z);
+    relief = texture(fleurMap, vec2(pattern, p.y.sub(1.2).div(2.85).clamp(.004, .996))).r.mul(carving.w).mul(smoothstep(1.28, 1.38, p.y));
+    oak = oak.mul(carving.w.mul(1.38).add(1)).mul(relief.mul(-.82).add(1));
+  }
+  material.colorNode = oak;
   material.roughnessNode = float(.55).sub(worn.mul(.2)).add(pore.mul(.2));
-  material.clearcoatNode = float(.85).sub(worn.mul(.5));
+  material.clearcoatNode = float(.68).sub(worn.mul(.4));
   material.clearcoatRoughnessNode = float(.1).add(figure.g.mul(.08)).add(worn.mul(.15));
-  material.normalNode = bump(pore.mul(-.00025).add(late.mul(.00012)).add(rays.mul(.0001)));
+  material.normalNode = bump(pore.mul(-.00025).add(late.mul(.00012)).add(rays.mul(.0001)).sub(relief.mul(.009)));
   return material;
 }
 
@@ -684,8 +699,8 @@ export function createBrass() {
   return material;
 }
 
-// Lines thinner than a pixel from a few metres off (the pendulums' 8 mm
-// wires, the chandeliers' cords), which broke into dashes: each is drawn at
+// The pendulums' 8 mm wires become thinner than a pixel from a few
+// metres away. To prevent broken dashes, each wire is drawn at
 // least LINE_PIXELS across and faded by as much, so each pixel gets about
 // the share of it the real line would cover (Persson's phone-wire
 // antialiasing): in the view, the floor's mirror and whatever else draws it,
