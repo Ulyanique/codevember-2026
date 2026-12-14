@@ -1,0 +1,10 @@
+{
+  "name": "codevember-2026",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "python3 scripts/serve.py --host 0.0.0.0",
+    "setup": "node scripts/setup.mjs",
+    "test": "node scripts/test-all.mjs"
+  }
+}
