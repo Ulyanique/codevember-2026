@@ -1,5 +1,5 @@
 :root {
-  color-scheme: light;
+  color-scheme: light dark;
   --background: #f3f3f0;
   --foreground: #141414;
   --muted: #686865;
@@ -10,6 +10,20 @@
   color: var(--foreground);
   background: var(--background);
   font-synthesis: none;
+}
+
+/* The gallery follows the OS colour preference: dark background with white
+   labels in dark mode, the mirror of the light palette above. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --background: #141414;
+    --foreground: #f3f3f0;
+    --muted: #989894;
+    --placeholder: #232321;
+    --label-background: #f3f3f0;
+    --label-text: #141414;
+  }
 }
 
 * {

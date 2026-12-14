@@ -205,7 +205,7 @@ export function createFishSimulation() {
           personal = 0.32;
         if (distance < personal) {
           const strength =
-            ((1 - distance / personal) * 3.5) / Math.max(distance, 0.001);
+            ((1 - distance / personal) * 5) / Math.max(distance, 0.001);
           forces[a] += dx * strength;
           forces[a + 1] += dy * strength;
           forces[a + 2] += dz * strength;

@@ -9,10 +9,22 @@ Following the [prompt list shared by @thespite](https://x.com/thespite/status/21
 The [live gallery](https://mrdoob.github.io/codevember-2026/) (`index.html`) lists all 30 prompts, with screenshot links to the completed experiments. To browse the gallery and the day pages together, serve this directory:
 
 ```sh
-python3 -m http.server 8026 --bind 127.0.0.1
+npm run dev
 ```
 
-Open **http://localhost:8026/**. The gallery is plain HTML and CSS with no build step. The experiments load their dependencies from the internet and require a WebGPU-capable browser.
+Open **http://localhost:8026/**. `npm run dev` serves the whole directory — the gallery and every day folder — with caching off, listening on every interface; `python3 scripts/serve.py` does the same bound to `127.0.0.1`, and `python3 -m http.server 8026 --bind 127.0.0.1` works without Node. The gallery is plain HTML and CSS with no build step. The experiments load their dependencies from the internet and require a WebGPU-capable browser.
+
+## Tests
+
+Each day keeps its Node checks in `DD/tests`. From the repository root:
+
+```sh
+npm run setup   # once: install the dependencies of every day that declares them
+npm test        # every day's suite, with a per-day summary
+npm test -- 10  # just one day
+```
+
+`npm run setup` runs `npm ci` where a `package-lock.json` is committed and `npm install` otherwise, and skips days without dependencies.
 
 `index.html` contains the day entries; `gallery.css` contains the layout and presentation. The grid uses eight columns on wide screens and adapts down to three on phones. Completed days link to their local folders. Future days are non-clickable placeholders with muted labels.
 
